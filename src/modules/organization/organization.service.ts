@@ -188,11 +188,24 @@ export class OrganizationService implements OnModuleInit {
     const doctors = clinics.length
       ? await this.userModel
           .find({
-            clinicId: { $in: clinics.map((clinic) => clinic._id) },
-            role: { $in: [Role.DOCTOR, Role.ADMIN] },
             delete_status: { $ne: true },
+            $or: [
+              {
+                clinicId: { $in: clinics.map((clinic) => clinic._id) },
+                role: { $in: [Role.DOCTOR, Role.ADMIN] },
+              },
+              {
+                organizationId: organization._id,
+                role: Role.ADMIN,
+                organizationRole: {
+                  $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+                },
+              },
+            ],
           })
-          .select('_id clinicId name email phoneNumber specialization role')
+          .select(
+            '_id clinicId organizationId organizationRole name email phoneNumber specialization role',
+          )
           .sort({ name: 1 })
           .lean()
           .exec()
@@ -200,7 +213,11 @@ export class OrganizationService implements OnModuleInit {
     const clinicsWithDoctors = clinics.map((clinic) => ({
       ...clinic.toObject(),
       doctors: doctors.filter(
-        (doctor) => String(doctor.clinicId) === String(clinic._id),
+        (doctor) =>
+          String(doctor.clinicId) === String(clinic._id) ||
+          (String(doctor.organizationId) === String(organization._id) &&
+            (doctor.organizationRole === OrganizationRole.OWNER ||
+              doctor.organizationRole === OrganizationRole.ADMIN)),
       ),
     }));
 

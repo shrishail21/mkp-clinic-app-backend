@@ -9,7 +9,7 @@ import { PrescriptionDto } from 'src/dto/prescription.dto';
 import { UpdatePrescriptionDto } from 'src/dto/update-prescription.dto';
 import { Patient } from 'src/schema/patient.schema';
 import { Prescription } from 'src/schema/prescriptions.schema';
-import { Role, User } from '../../schema/user.schema';
+import { OrganizationRole, Role, User } from '../../schema/user.schema';
 
 @Injectable()
 export class PrescriptionsService {
@@ -60,6 +60,7 @@ export class PrescriptionsService {
     month?: number,
     year?: number,
     clinicId?: string,
+    organizationId?: string,
   ) {
     if (!clinicId || !Types.ObjectId.isValid(clinicId)) {
       throw new BadRequestException('A valid admin clinic is required');
@@ -76,11 +77,29 @@ export class PrescriptionsService {
       if (!Types.ObjectId.isValid(doctorId)) {
         throw new BadRequestException('Invalid doctor ID');
       }
+      if (organizationId && !Types.ObjectId.isValid(organizationId)) {
+        throw new BadRequestException('Invalid organization ID');
+      }
       const doctor = await this.usersModel.findOne({
         _id: new Types.ObjectId(doctorId),
-        clinicId: clinicObjectId,
-        role: Role.DOCTOR,
         delete_status: { $ne: true },
+        $or: [
+          {
+            clinicId: clinicObjectId,
+            role: { $in: [Role.DOCTOR, Role.ADMIN] },
+          },
+          ...(organizationId
+            ? [
+                {
+                  organizationId: new Types.ObjectId(organizationId),
+                  organizationRole: {
+                    $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+                  },
+                  role: Role.ADMIN,
+                },
+              ]
+            : []),
+        ],
       });
       if (!doctor) {
         throw new BadRequestException(

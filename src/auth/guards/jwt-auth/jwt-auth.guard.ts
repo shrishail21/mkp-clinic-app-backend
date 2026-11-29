@@ -84,13 +84,14 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       );
     }
 
-    if (
-      request.method === 'GET' &&
-      (/^\/user\/(doctors|allDoctors)\/[^/]+\/?$/.test(request.path) ||
-        /^\/(services-billing|lab-test-billing|medicines-billing)\/[^/]+\/?$/.test(
-          request.path,
-        ))
-    ) {
+    const hasClinicScopedLookup =
+      /^\/user\/(doctors|allDoctors|providers)\/[^/]+\/?$/.test(
+        request.path,
+      ) ||
+      /^\/(services-billing|lab-test-billing|medicines-billing)\/[^/]+\/?$/.test(
+        request.path,
+      );
+    if (request.method === 'GET' && hasClinicScopedLookup) {
       const pathClinicId = request.params?.id;
       if (pathClinicId && pathClinicId !== clinicId) {
         throw new ForbiddenException(

@@ -1,6 +1,7 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PipelineStage, Types } from 'mongoose';
+import { OrganizationRole, Role } from '../../schema/user.schema';
 import { PrescriptionsService } from './prescriptions.service';
 
 interface MockPrescription {
@@ -286,14 +287,52 @@ describe('PrescriptionsService', () => {
     );
     expect(prescriptionModelMock.findOne).toHaveBeenCalledWith({
       _id: new Types.ObjectId(doctorId),
-      clinicId: new Types.ObjectId(clinicId),
-      role: 'Doctor',
       delete_status: { $ne: true },
+      $or: [
+        {
+          clinicId: new Types.ObjectId(clinicId),
+          role: { $in: [Role.DOCTOR, Role.ADMIN] },
+        },
+      ],
     });
     expect(pipeline[pipeline.length - 1]).toHaveProperty('$facet.data', [
       { $skip: 0 },
       { $limit: 100 },
     ]);
+  });
+
+  it('allows an organization owner to filter prescriptions from another clinic in that organization', async () => {
+    const doctorId = '507f1f77bcf86cd799439011';
+    const clinicId = '507f1f77bcf86cd799439012';
+    const organizationId = '507f1f77bcf86cd799439013';
+
+    await service.getCompanyPrescriptionAnalytics(
+      1,
+      10,
+      doctorId,
+      undefined,
+      undefined,
+      clinicId,
+      organizationId,
+    );
+
+    expect(prescriptionModelMock.findOne).toHaveBeenCalledWith({
+      _id: new Types.ObjectId(doctorId),
+      delete_status: { $ne: true },
+      $or: [
+        {
+          clinicId: new Types.ObjectId(clinicId),
+          role: { $in: [Role.DOCTOR, Role.ADMIN] },
+        },
+        {
+          organizationId: new Types.ObjectId(organizationId),
+          organizationRole: {
+            $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+          },
+          role: Role.ADMIN,
+        },
+      ],
+    });
   });
 
   it('filters prescriptions by the selected UTC month and year', async () => {

@@ -65,7 +65,7 @@ describe('OrganizationService', () => {
     });
   });
 
-  it('returns each clinic with its active doctors and no credentials', async () => {
+  it('returns each clinic with its doctors and organization owners as care providers', async () => {
     const clinic = {
       _id: clinicId,
       toObject: () => ({ _id: clinicId, name: 'North Star Main' }),
@@ -75,6 +75,14 @@ describe('OrganizationService', () => {
       clinicId,
       name: 'Jane Doctor',
       role: Role.DOCTOR,
+    };
+    const owner = {
+      _id: new Types.ObjectId(),
+      clinicId: new Types.ObjectId(),
+      organizationId,
+      organizationRole: OrganizationRole.OWNER,
+      name: 'Organization Owner',
+      role: Role.ADMIN,
     };
     const organizationQuery = {
       select: jest.fn(),
@@ -94,7 +102,7 @@ describe('OrganizationService', () => {
       select: jest.fn(),
       sort: jest.fn(),
       lean: jest.fn(),
-      exec: jest.fn().mockResolvedValue([doctor]),
+      exec: jest.fn().mockResolvedValue([doctor, owner]),
     };
     userQuery.select.mockReturnValue(userQuery);
     userQuery.sort.mockReturnValue(userQuery);
@@ -106,9 +114,9 @@ describe('OrganizationService', () => {
     const result = await service.getCurrentContext(user);
 
     expect(userQuery.select).toHaveBeenCalledWith(
-      '_id clinicId name email phoneNumber specialization role',
+      '_id clinicId organizationId organizationRole name email phoneNumber specialization role',
     );
-    expect(result.clinics[0].doctors).toEqual([doctor]);
+    expect(result.clinics[0].doctors).toEqual([doctor, owner]);
   });
 
   it('updates clinic fields within the organization scope', async () => {

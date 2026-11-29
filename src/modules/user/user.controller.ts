@@ -100,6 +100,14 @@ export class UserController {
     return data;
   }
 
+  @Get('providers/:id')
+  @Roles([Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST])
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async getClinicProviders(@Param('id') id: string): Promise<any> {
+    this.logger.log('Fetching clinic providers');
+    return this.userService.getClinicProviders(id);
+  }
+
   @Get('allDoctors/:id')
   @Roles([Role.ADMIN, Role.DOCTOR, Role.RECEPTIONIST])
   @Throttle({ default: { limit: 30, ttl: 60_000 } })

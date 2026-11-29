@@ -7,7 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
-import { User, Role } from 'src/schema/user.schema';
+import { OrganizationRole, User, Role } from 'src/schema/user.schema';
 import { CreateUserDto } from 'src/dto/create-user.dto';
 import { CreateReceptionistDto } from 'src/dto/create-receptionist.dto';
 import { CreateDoctorDto } from 'src/dto/create-doctor.dto';
@@ -195,6 +195,32 @@ export class UserService {
       .exec();
   }
 
+  async getClinicProviders(id: string) {
+    const organizationId = await this.getClinicOrganizationId(id);
+    const clinicId = new Types.ObjectId(id);
+    return this.userModel
+      .find({
+        delete_status: { $ne: true },
+        $or: [
+          {
+            clinicId,
+            role: { $in: [Role.DOCTOR, Role.ADMIN] },
+          },
+          {
+            organizationId,
+            role: Role.ADMIN,
+            organizationRole: {
+              $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+            },
+          },
+        ],
+      })
+      .select(
+        '_id name email phoneNumber specialization role clinicId organizationRole',
+      )
+      .exec();
+  }
+
   deleteUser(id: string, organizationId: string, clinicId: string) {
     return this.userModel
       .findOneAndDelete({
@@ -302,14 +328,6 @@ export class UserService {
   }
 
   getAllDoctors(id: string) {
-    const clinicId = new Types.ObjectId(id);
-    return this.userModel
-      .find({
-        role: { $in: [Role.DOCTOR, Role.ADMIN] },
-        clinicId,
-        delete_status: { $ne: true },
-      })
-      .select('_id name email phoneNumber specialization role clinicId')
-      .exec();
+    return this.getClinicProviders(id);
   }
 }

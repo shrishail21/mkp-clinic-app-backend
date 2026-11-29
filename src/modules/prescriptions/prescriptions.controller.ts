@@ -62,7 +62,12 @@ export class PrescriptionsController {
   @Throttle({ default: { limit: 50, ttl: 60_000 } })
   async getCompanyPrescriptionAnalytics(
     @Request()
-    req: { user: { clinicId?: string | Types.ObjectId | null } },
+    req: {
+      user: {
+        clinicId?: string | Types.ObjectId | null;
+        organizationId?: string | Types.ObjectId | null;
+      };
+    },
     @Query(new ValidationPipe({ transform: true }))
     query: PrescriptionCompanyAnalyticsQueryDto,
   ) {
@@ -77,6 +82,7 @@ export class PrescriptionsController {
       query.month,
       query.year,
       String(clinicId),
+      req.user.organizationId ? String(req.user.organizationId) : undefined,
     );
   }
 
