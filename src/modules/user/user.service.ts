@@ -1,19 +1,42 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
-import { User, Role } from 'src/schema/user.schema';
+import { OrganizationRole, User, Role } from 'src/schema/user.schema';
 import { CreateUserDto } from 'src/dto/create-user.dto';
 import { CreateReceptionistDto } from 'src/dto/create-receptionist.dto';
 import { CreateDoctorDto } from 'src/dto/create-doctor.dto';
 import { UpdateUserDto } from 'src/dto/update-user.dto';
 import { UpdatePasswordDto } from 'src/dto/update-password.dto';
+import { Clinic } from 'src/schema/clinic.schema';
 
 @Injectable()
 export class UserService {
   private readonly logger = new Logger(UserService.name);
 
-  constructor(@InjectModel('User') private userModel: Model<User>) {}
+  constructor(
+    @InjectModel('User') private readonly userModel: Model<User>,
+    @InjectModel('Clinic') private readonly clinicModel: Model<Clinic>,
+  ) {}
+
+  private async getClinicOrganizationId(
+    clinicId?: string,
+  ): Promise<Types.ObjectId> {
+    if (!clinicId || !Types.ObjectId.isValid(clinicId)) {
+      throw new BadRequestException('A valid clinic is required for this user');
+    }
+    const clinic = await this.clinicModel.findById(clinicId).exec();
+    if (!clinic?.organizationId) {
+      throw new NotFoundException('Clinic organization not found');
+    }
+    return clinic.organizationId;
+  }
+
   async createUser(userData: CreateUserDto) {
     const checkEmailIsPresent = await this.findUserByEmail(userData.email);
     if (checkEmailIsPresent) {
@@ -26,10 +49,18 @@ export class UserService {
     const hashedPassword = await bcrypt.hash(userData.password, 10);
 
     // Create user object
-    const data = { ...userData, password: hashedPassword };
+    const organizationId = await this.getClinicOrganizationId(
+      userData.clinicId,
+    );
+    const data = {
+      ...userData,
+      organizationId,
+      organizationRole: undefined,
+      password: hashedPassword,
+    };
 
     // Save user
-    const response = await this.userModel.create(data);
+    const response = await new this.userModel(data).save();
     if (!response) {
       return {
         status: 400,
@@ -40,9 +71,10 @@ export class UserService {
     return { message: 'User created successfully', status: 201, error: null };
   }
 
-  async getUserById(id: string) {
+  async getUserById(id: string, organizationId: string) {
     const user = await this.userModel.findOne({
       _id: id,
+      organizationId: new Types.ObjectId(organizationId),
     });
     return {
       name: user?.name,
@@ -67,10 +99,13 @@ export class UserService {
     return user;
   }
 
-  async getProfile(id: string) {
+  async getProfile(id: string, organizationId: string) {
     const userId = new Types.ObjectId(id);
     const user = await this.userModel
-      .findById(userId)
+      .findOne({
+        _id: userId,
+        organizationId: new Types.ObjectId(organizationId),
+      })
       .populate('clinicId', 'name address phoneNumber email')
       .select('-password')
       .exec();
@@ -90,8 +125,13 @@ export class UserService {
     }
 
     const hashedPassword = await bcrypt.hash(doctorData.password, 10);
+    const organizationId = await this.getClinicOrganizationId(
+      doctorData.clinicId,
+    );
     const data = {
       ...doctorData,
+      organizationId,
+      organizationRole: undefined,
       password: hashedPassword,
       role: Role.DOCTOR,
     };
@@ -119,7 +159,15 @@ export class UserService {
       };
     }
     const hashedPassword = await bcrypt.hash(receptionistData.password, 10);
-    const data = { ...receptionistData, password: hashedPassword };
+    const organizationId = await this.getClinicOrganizationId(
+      receptionistData.clinicId,
+    );
+    const data = {
+      ...receptionistData,
+      organizationId,
+      organizationRole: undefined,
+      password: hashedPassword,
+    };
     const newReceptionist = new this.userModel(data);
     return newReceptionist.save();
   }
@@ -138,18 +186,85 @@ export class UserService {
   async getDoctorByClinicId(id: string) {
     const clinicId = new Types.ObjectId(id);
     return this.userModel
-      .find({ role: { $in: [Role.DOCTOR, Role.ADMIN] }, clinicId: clinicId })
+      .find({
+        role: { $in: [Role.DOCTOR, Role.ADMIN] },
+        clinicId,
+        delete_status: { $ne: true },
+      })
+      .select('_id name email phoneNumber specialization role clinicId')
       .exec();
   }
 
-  deleteUser(id: string) {
-    return this.userModel.findByIdAndDelete(id).exec();
+  async getClinicProviders(id: string) {
+    const organizationId = await this.getClinicOrganizationId(id);
+    const clinicId = new Types.ObjectId(id);
+    return this.userModel
+      .find({
+        delete_status: { $ne: true },
+        $or: [
+          {
+            clinicId,
+            role: { $in: [Role.DOCTOR, Role.ADMIN] },
+          },
+          {
+            organizationId,
+            role: Role.ADMIN,
+            organizationRole: {
+              $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+            },
+          },
+        ],
+      })
+      .select(
+        '_id name email phoneNumber specialization role clinicId organizationRole',
+      )
+      .exec();
   }
 
-  async updateUser(id: string, updateData: UpdateUserDto) {
+  deleteUser(id: string, organizationId: string, clinicId: string) {
+    return this.userModel
+      .findOneAndDelete({
+        _id: id,
+        organizationId: new Types.ObjectId(organizationId),
+        clinicId: new Types.ObjectId(clinicId),
+      })
+      .exec();
+  }
+
+  async updateUser(
+    id: string,
+    updateData: UpdateUserDto,
+    organizationId: string,
+    clinicId: string,
+  ) {
     try {
+      const updates: Partial<User> = {};
+      if (updateData.name !== undefined) updates.name = updateData.name;
+      if (updateData.email !== undefined) updates.email = updateData.email;
+      if (updateData.role !== undefined) updates.role = updateData.role;
+      if (updateData.doctorId !== undefined) {
+        updates.doctorId = new Types.ObjectId(updateData.doctorId);
+      }
+      if (updateData.adminId !== undefined) {
+        updates.adminId = new Types.ObjectId(updateData.adminId);
+      }
+      if (updateData.specialization !== undefined) {
+        updates.specialization = updateData.specialization;
+      }
+      if (updateData.phoneNumber !== undefined) {
+        updates.phoneNumber = updateData.phoneNumber;
+      }
+
       const updatedUser = await this.userModel
-        .findByIdAndUpdate(id, { $set: updateData }, { new: true })
+        .findOneAndUpdate(
+          {
+            _id: id,
+            organizationId: new Types.ObjectId(organizationId),
+            clinicId: new Types.ObjectId(clinicId),
+          },
+          { $set: updates },
+          { new: true },
+        )
         .exec();
       return updatedUser;
     } catch (error) {
@@ -161,9 +276,16 @@ export class UserService {
     }
   }
 
-  async updatePassword(id: string, passwordData: UpdatePasswordDto) {
+  async updatePassword(
+    id: string,
+    passwordData: UpdatePasswordDto,
+    organizationId: string,
+  ) {
     try {
-      const user = await this.userModel.findById(id).exec();
+      const organizationObjectId = new Types.ObjectId(organizationId);
+      const user = await this.userModel
+        .findOne({ _id: id, organizationId: organizationObjectId })
+        .exec();
       if (!user) {
         return {
           status: 404,
@@ -185,7 +307,7 @@ export class UserService {
       const hashedNewPassword = await bcrypt.hash(passwordData.newPassword, 10);
       const updatedUser = await this.userModel
         .findByIdAndUpdate(
-          id,
+          { _id: id, organizationId: organizationObjectId },
           { $set: { password: hashedNewPassword } },
           { new: true },
         )
@@ -206,9 +328,6 @@ export class UserService {
   }
 
   getAllDoctors(id: string) {
-    const clinicId = new Types.ObjectId(id);
-    return this.userModel
-      .find({ role: { $in: ['Doctor', 'Admin'] }, clinicId: clinicId })
-      .exec();
+    return this.getClinicProviders(id);
   }
 }

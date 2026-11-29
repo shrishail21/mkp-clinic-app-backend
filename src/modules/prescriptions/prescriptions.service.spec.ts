@@ -1,10 +1,12 @@
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { PipelineStage, Types } from 'mongoose';
+import { OrganizationRole, Role } from '../../schema/user.schema';
 import { PrescriptionsService } from './prescriptions.service';
 
 interface MockPrescription {
   _id: Types.ObjectId;
+  patient: Types.ObjectId;
   delete_status?: boolean;
   expiresAt?: Date;
   deletedAt?: Date;
@@ -39,7 +41,7 @@ interface PrescriptionModelMock {
   >;
   aggregate: jest.Mock<MockQuery<unknown[]>, [PipelineStage[]]>;
   findOne: jest.Mock<
-    Promise<{ _id: Types.ObjectId } | null>,
+    Promise<{ _id: Types.ObjectId; patient: Types.ObjectId } | null>,
     [Record<string, unknown>]
   >;
 }
@@ -48,6 +50,9 @@ describe('PrescriptionsService', () => {
   let service: PrescriptionsService;
   let prescriptionModelMock: PrescriptionModelMock;
   let findQueryMock: MockFindQuery;
+  let patientModelMock: {
+    findOne: jest.Mock;
+  };
 
   beforeEach(async () => {
     findQueryMock = {
@@ -107,10 +112,16 @@ describe('PrescriptionsService', () => {
         .mockReturnValue(aggregateQuery),
       findOne: jest
         .fn<
-          Promise<{ _id: Types.ObjectId } | null>,
+          Promise<{ _id: Types.ObjectId; patient: Types.ObjectId } | null>,
           [Record<string, unknown>]
         >()
-        .mockResolvedValue({ _id: new Types.ObjectId() }),
+        .mockResolvedValue({
+          _id: new Types.ObjectId(),
+          patient: new Types.ObjectId(),
+        }),
+    };
+    patientModelMock = {
+      findOne: jest.fn().mockResolvedValue({ _id: new Types.ObjectId() }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -122,9 +133,7 @@ describe('PrescriptionsService', () => {
         },
         {
           provide: getModelToken('Patient'),
-          useValue: {
-            findById: jest.fn(),
-          },
+          useValue: patientModelMock,
         },
         {
           provide: getModelToken('User'),
@@ -146,9 +155,18 @@ describe('PrescriptionsService', () => {
 
   it('should paginate prescriptions by patient id', async () => {
     const patientId = '507f1f77bcf86cd799439011';
+    const organizationId = '507f1f77bcf86cd799439012';
+    patientModelMock.findOne.mockResolvedValue({
+      _id: new Types.ObjectId(patientId),
+    });
 
-    await service.getPrescriptionsByPatientId(patientId, 2, 3);
+    await service.getPrescriptionsByPatientId(patientId, 2, 3, organizationId);
 
+    expect(patientModelMock.findOne).toHaveBeenCalledWith({
+      _id: new Types.ObjectId(patientId),
+      organizationId: new Types.ObjectId(organizationId),
+      delete_status: { $ne: true },
+    });
     expect(prescriptionModelMock.find).toHaveBeenCalledWith({
       patient: new Types.ObjectId(patientId),
       delete_status: { $ne: true },
@@ -166,10 +184,14 @@ describe('PrescriptionsService', () => {
     jest.useFakeTimers().setSystemTime(deletedAt);
 
     const prescriptionId = '507f191e810c19729de860ea';
+    const patientId = new Types.ObjectId();
     const prescription = {
       _id: new Types.ObjectId(prescriptionId),
+      patient: patientId,
       delete_status: true,
     };
+    prescriptionModelMock.findOne.mockResolvedValue(prescription);
+    patientModelMock.findOne.mockResolvedValue({ _id: patientId });
     const query: MockQuery<MockPrescription | null> = {
       exec: jest
         .fn<Promise<MockPrescription | null>, []>()
@@ -177,10 +199,18 @@ describe('PrescriptionsService', () => {
     };
     prescriptionModelMock.findOneAndUpdate.mockReturnValue(query);
 
-    const result = await service.deletePrescription(prescriptionId);
+    const organizationId = '507f1f77bcf86cd799439012';
+    const result = await service.deletePrescription(
+      prescriptionId,
+      organizationId,
+    );
 
     expect(prescriptionModelMock.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: prescriptionId, delete_status: { $ne: true } },
+      {
+        _id: prescriptionId,
+        patient: patientId,
+        delete_status: { $ne: true },
+      },
       {
         $set: {
           delete_status: true,
@@ -220,11 +250,15 @@ describe('PrescriptionsService', () => {
 
     const pipeline = getPipeline(prescriptionModelMock);
     expect(pipeline[0]).toHaveProperty('$match.delete_status', { $ne: true });
+    expect(pipeline[0]).toHaveProperty(
+      '$match.clinicId',
+      new Types.ObjectId(clinicId),
+    );
     expect(pipeline[1]).toHaveProperty('$lookup.from', 'patients');
     expect(pipeline[3]).toHaveProperty(
       '$match',
       expect.objectContaining({
-        'patientData.clinicId': new Types.ObjectId(clinicId),
+        'patientData.delete_status': { $ne: true },
       }),
     );
     expect(pipeline[pipeline.length - 1]).toHaveProperty('$facet.data', [
@@ -253,14 +287,52 @@ describe('PrescriptionsService', () => {
     );
     expect(prescriptionModelMock.findOne).toHaveBeenCalledWith({
       _id: new Types.ObjectId(doctorId),
-      clinicId: new Types.ObjectId(clinicId),
-      role: 'Doctor',
       delete_status: { $ne: true },
+      $or: [
+        {
+          clinicId: new Types.ObjectId(clinicId),
+          role: { $in: [Role.DOCTOR, Role.ADMIN] },
+        },
+      ],
     });
     expect(pipeline[pipeline.length - 1]).toHaveProperty('$facet.data', [
       { $skip: 0 },
       { $limit: 100 },
     ]);
+  });
+
+  it('allows an organization owner to filter prescriptions from another clinic in that organization', async () => {
+    const doctorId = '507f1f77bcf86cd799439011';
+    const clinicId = '507f1f77bcf86cd799439012';
+    const organizationId = '507f1f77bcf86cd799439013';
+
+    await service.getCompanyPrescriptionAnalytics(
+      1,
+      10,
+      doctorId,
+      undefined,
+      undefined,
+      clinicId,
+      organizationId,
+    );
+
+    expect(prescriptionModelMock.findOne).toHaveBeenCalledWith({
+      _id: new Types.ObjectId(doctorId),
+      delete_status: { $ne: true },
+      $or: [
+        {
+          clinicId: new Types.ObjectId(clinicId),
+          role: { $in: [Role.DOCTOR, Role.ADMIN] },
+        },
+        {
+          organizationId: new Types.ObjectId(organizationId),
+          organizationRole: {
+            $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+          },
+          role: Role.ADMIN,
+        },
+      ],
+    });
   });
 
   it('filters prescriptions by the selected UTC month and year', async () => {

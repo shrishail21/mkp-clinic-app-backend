@@ -9,7 +9,7 @@ import { PrescriptionDto } from 'src/dto/prescription.dto';
 import { UpdatePrescriptionDto } from 'src/dto/update-prescription.dto';
 import { Patient } from 'src/schema/patient.schema';
 import { Prescription } from 'src/schema/prescriptions.schema';
-import { Role, User } from '../../schema/user.schema';
+import { OrganizationRole, Role, User } from '../../schema/user.schema';
 
 @Injectable()
 export class PrescriptionsService {
@@ -20,48 +20,37 @@ export class PrescriptionsService {
   ) {}
 
   async createPrescription(
-    id,
-    PrescriptionData: PrescriptionDto,
+    id: string,
+    prescriptionData: PrescriptionDto,
     prescribedBy: string,
+    organizationId: string,
+    clinicId: string,
   ) {
-    try {
-      const patient = await this.patientsModel.findOne({
-        _id: id,
-        delete_status: { $ne: true },
-      });
-      if (!patient) {
-        throw new NotFoundException('Patient not found');
-      }
-      const prescription = {
-        ...PrescriptionData,
-        patient: patient._id,
-        patientName: patient.name,
-        prescribedBy: new Types.ObjectId(prescribedBy),
-      };
-      const data = await this.prescriptionModel.create(prescription);
-      const sendData = {
-        ...prescription,
-        createdAt: new Date(),
-        patientData: patient ? patient.toObject() : null,
-      };
-      if (!data) {
-        return {
-          status: 400,
-          message: 'Prescription Failed to create',
-          error: 'Failed to create prescription',
-        };
-      }
-      return {
-        status: 201,
-        message: 'Prescription created successfully',
-        data: sendData,
-        error: null,
-      };
-    } catch {
-      throw new NotFoundException(
-        'Patient not found or prescription creation failed',
-      );
+    const patient = await this.patientsModel.findOne({
+      _id: id,
+      organizationId: new Types.ObjectId(organizationId),
+      delete_status: { $ne: true },
+    });
+    if (!patient) {
+      throw new NotFoundException('Patient not found');
     }
+    const prescription = {
+      ...prescriptionData,
+      patient: patient._id,
+      clinicId: new Types.ObjectId(clinicId),
+      patientName: patient.name,
+      prescribedBy: new Types.ObjectId(prescribedBy),
+    };
+    const data = await this.prescriptionModel.create(prescription);
+    return {
+      status: 201,
+      message: 'Prescription created successfully',
+      data: {
+        ...data.toObject(),
+        patientData: patient.toObject(),
+      },
+      error: null,
+    };
   }
 
   async getCompanyPrescriptionAnalytics(
@@ -71,6 +60,7 @@ export class PrescriptionsService {
     month?: number,
     year?: number,
     clinicId?: string,
+    organizationId?: string,
   ) {
     if (!clinicId || !Types.ObjectId.isValid(clinicId)) {
       throw new BadRequestException('A valid admin clinic is required');
@@ -81,16 +71,35 @@ export class PrescriptionsService {
     const skip = (safePage - 1) * safeLimit;
     const match: Record<string, unknown> = {
       delete_status: { $ne: true },
+      clinicId: clinicObjectId,
     };
     if (doctorId) {
       if (!Types.ObjectId.isValid(doctorId)) {
         throw new BadRequestException('Invalid doctor ID');
       }
+      if (organizationId && !Types.ObjectId.isValid(organizationId)) {
+        throw new BadRequestException('Invalid organization ID');
+      }
       const doctor = await this.usersModel.findOne({
         _id: new Types.ObjectId(doctorId),
-        clinicId: clinicObjectId,
-        role: Role.DOCTOR,
         delete_status: { $ne: true },
+        $or: [
+          {
+            clinicId: clinicObjectId,
+            role: { $in: [Role.DOCTOR, Role.ADMIN] },
+          },
+          ...(organizationId
+            ? [
+                {
+                  organizationId: new Types.ObjectId(organizationId),
+                  organizationRole: {
+                    $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+                  },
+                  role: Role.ADMIN,
+                },
+              ]
+            : []),
+        ],
       });
       if (!doctor) {
         throw new BadRequestException(
@@ -123,12 +132,7 @@ export class PrescriptionsService {
         },
       },
       { $unwind: '$patientData' },
-      {
-        $match: {
-          'patientData.clinicId': clinicObjectId,
-          'patientData.delete_status': { $ne: true },
-        },
-      },
+      { $match: { 'patientData.delete_status': { $ne: true } } },
       { $unwind: '$drug' },
       {
         $match: {
@@ -197,12 +201,21 @@ export class PrescriptionsService {
     id: string,
     page: number = 1,
     limit: number = 3,
+    organizationId: string,
   ) {
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(3, Math.max(1, limit));
     const skip = (safePage - 1) * safeLimit;
+    const patient = await this.patientsModel.findOne({
+      _id: new Types.ObjectId(id),
+      organizationId: new Types.ObjectId(organizationId),
+      delete_status: { $ne: true },
+    });
+    if (!patient) {
+      throw new NotFoundException('Patient not found');
+    }
     const filter = {
-      patient: new Types.ObjectId(id),
+      patient: patient._id,
       delete_status: { $ne: true },
     };
 
@@ -245,7 +258,14 @@ export class PrescriptionsService {
     };
   }
 
-  async getPrescriptionsByIdWithPatientData(id: string) {
+  async getPrescriptionsByIdWithPatientData(
+    id: string,
+    organizationId: string,
+  ) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid prescription ID');
+    }
+    const orgId = new Types.ObjectId(organizationId);
     type PrescriptionWithPatientData = {
       _id: Types.ObjectId;
       patientData: {
@@ -272,6 +292,13 @@ export class PrescriptionsService {
             as: 'patientData',
           },
         },
+        { $unwind: '$patientData' },
+        {
+          $match: {
+            'patientData.organizationId': orgId,
+            'patientData.delete_status': { $ne: true },
+          },
+        },
         {
           $project: {
             _id: 1,
@@ -291,9 +318,7 @@ export class PrescriptionsService {
               $ifNull: [
                 {
                   $let: {
-                    vars: {
-                      patient: { $arrayElemAt: ['$patientData', 0] },
-                    },
+                    vars: { patient: '$patientData' },
                     in: {
                       name: '$$patient.name',
                       gender: '$$patient.gender',
@@ -328,11 +353,11 @@ export class PrescriptionsService {
     };
   }
 
-  async getPrescriptionsById(id: string) {
-    const data = await this.prescriptionModel.findOne({
-      _id: id,
-      delete_status: { $ne: true },
-    });
+  async getPrescriptionsById(id: string, organizationId: string) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new BadRequestException('Invalid prescription ID');
+    }
+    const data = await this.findPrescriptionInOrganization(id, organizationId);
     if (!data) {
       return {
         status: 404,
@@ -349,14 +374,38 @@ export class PrescriptionsService {
     };
   }
 
-  async updatePrescription(id: string, updateData: UpdatePrescriptionDto) {
+  async updatePrescription(
+    id: string,
+    updateData: UpdatePrescriptionDto,
+    organizationId: string,
+  ) {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('Invalid prescription ID');
     }
+    const prescription = await this.findPrescriptionInOrganization(
+      id,
+      organizationId,
+    );
+    if (!prescription) {
+      return {
+        status: 404,
+        message: 'Prescription not found',
+        data: null,
+        error: 'Not Found',
+      };
+    }
     const data = await this.prescriptionModel
-      .findOneAndUpdate({ _id: id, delete_status: { $ne: true } }, updateData, {
-        new: true,
-      })
+      .findOneAndUpdate(
+        {
+          _id: id,
+          patient: prescription.patient,
+          delete_status: { $ne: true },
+        },
+        updateData,
+        {
+          new: true,
+        },
+      )
       .exec();
     if (!data) {
       return {
@@ -374,16 +423,27 @@ export class PrescriptionsService {
     };
   }
 
-  async deletePrescription(id: string) {
+  async deletePrescription(id: string, organizationId: string) {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('Invalid prescription ID');
     }
 
     const deletedAt = new Date();
     const expiresAt = new Date(deletedAt.getTime() + 60_000);
+    const prescription = await this.findPrescriptionInOrganization(
+      id,
+      organizationId,
+    );
+    if (!prescription) {
+      throw new NotFoundException('Prescription not found');
+    }
     const data = await this.prescriptionModel
       .findOneAndUpdate(
-        { _id: id, delete_status: { $ne: true } },
+        {
+          _id: id,
+          patient: prescription.patient,
+          delete_status: { $ne: true },
+        },
         { $set: { delete_status: true, deletedAt, expiresAt } },
         { new: true },
       )
@@ -399,5 +459,25 @@ export class PrescriptionsService {
       data,
       error: null,
     };
+  }
+
+  private async findPrescriptionInOrganization(
+    id: string,
+    organizationId: string,
+  ) {
+    const prescription = await this.prescriptionModel.findOne({
+      _id: new Types.ObjectId(id),
+      delete_status: { $ne: true },
+    });
+    if (!prescription) {
+      return null;
+    }
+
+    const patient = await this.patientsModel.findOne({
+      _id: prescription.patient,
+      organizationId: new Types.ObjectId(organizationId),
+      delete_status: { $ne: true },
+    });
+    return patient ? prescription : null;
   }
 }

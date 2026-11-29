@@ -7,12 +7,16 @@ import {
 import { User, UserSchema } from '../../schema/user.schema';
 import { AppointmentService } from './appointment.service';
 import { AppointmentController } from './appointment.controller';
+import { Clinic, ClinicSchema } from '../../schema/clinic.schema';
+import { Patient, PatientSchema } from '../../schema/patient.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Appointment.name, schema: AppointmentSchema },
       { name: User.name, schema: UserSchema },
+      { name: Clinic.name, schema: ClinicSchema },
+      { name: Patient.name, schema: PatientSchema },
     ]),
   ],
   controllers: [AppointmentController],

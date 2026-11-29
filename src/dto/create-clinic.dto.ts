@@ -1,6 +1,10 @@
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class CreateClinicDto {
+  @IsOptional()
+  @IsString()
+  organizationName?: string;
+
   @IsString()
   name: string;
 

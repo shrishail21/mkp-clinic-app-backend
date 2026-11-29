@@ -6,9 +6,10 @@ import {
   AppointmentDocument,
   AppointmentStatus,
 } from '../../schema/appointment.schema';
+import { Clinic } from '../../schema/clinic.schema';
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
 import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
-import { User, Role } from '../../schema/user.schema';
+import { OrganizationRole, User, Role } from '../../schema/user.schema';
 
 // ---------------------------------------------------------------------------
 // Helper: convert "HH:mm" string → total minutes since midnight (0–1439)
@@ -65,7 +66,57 @@ export class AppointmentService {
     private appointmentModel: Model<AppointmentDocument>,
     @InjectModel(User.name)
     private userModel: Model<User>,
+    @InjectModel(Clinic.name)
+    private clinicModel: Model<Clinic>,
   ) {}
+
+  private async validateDoctorForClinic(doctorId: string, clinicId: string) {
+    if (
+      !Types.ObjectId.isValid(doctorId) ||
+      !Types.ObjectId.isValid(clinicId)
+    ) {
+      throw new BadRequestException('A valid clinic and doctor are required');
+    }
+
+    const clinicObjectId = new Types.ObjectId(clinicId);
+    const clinic = await this.clinicModel
+      .findOne({
+        _id: clinicObjectId,
+        delete_status: { $ne: true },
+      })
+      .select('_id organizationId')
+      .exec();
+    if (!clinic) {
+      throw new BadRequestException('Clinic not found');
+    }
+
+    const doctor = await this.userModel
+      .findOne({
+        _id: new Types.ObjectId(doctorId),
+        delete_status: { $ne: true },
+        $or: [
+          {
+            clinicId: clinicObjectId,
+            role: { $in: [Role.DOCTOR, Role.ADMIN] },
+          },
+          {
+            organizationId: clinic.organizationId,
+            role: Role.ADMIN,
+            organizationRole: {
+              $in: [OrganizationRole.OWNER, OrganizationRole.ADMIN],
+            },
+          },
+        ],
+      })
+      .select('_id')
+      .exec();
+
+    if (!doctor) {
+      throw new BadRequestException(
+        'Selected doctor does not belong to this clinic',
+      );
+    }
+  }
 
   async create(
     createAppointmentDto: CreateAppointmentDto,
@@ -82,27 +133,10 @@ export class AppointmentService {
       const newStart = timeToMinutes(createAppointmentDto.timeFrom);
       const newEnd = timeToMinutes(createAppointmentDto.timeTo);
 
-      if (
-        !Types.ObjectId.isValid(createAppointmentDto.doctorId) ||
-        !Types.ObjectId.isValid(createAppointmentDto.clinicId)
-      ) {
-        throw new BadRequestException('A valid clinic and doctor are required');
-      }
-
-      const doctor = await this.userModel
-        .findOne({
-          _id: new Types.ObjectId(createAppointmentDto.doctorId),
-          clinicId: new Types.ObjectId(createAppointmentDto.clinicId),
-          role: { $in: [Role.DOCTOR, Role.ADMIN] },
-        })
-        .select('_id')
-        .exec();
-
-      if (!doctor) {
-        throw new BadRequestException(
-          'Selected doctor does not belong to this clinic',
-        );
-      }
+      await this.validateDoctorForClinic(
+        createAppointmentDto.doctorId,
+        createAppointmentDto.clinicId,
+      );
 
       if (newEnd <= newStart) {
         throw new BadRequestException(
@@ -166,6 +200,7 @@ export class AppointmentService {
   async updateStatus(
     id: string,
     status: AppointmentStatus,
+    clinicId: string,
   ): Promise<Appointment | null> {
     try {
       this.logger.log(
@@ -193,7 +228,14 @@ export class AppointmentService {
       }
 
       const result = await this.appointmentModel
-        .findByIdAndUpdate(id, { status, expiresAt }, { new: true })
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            clinicId: new Types.ObjectId(clinicId),
+          },
+          { status, expiresAt },
+          { new: true },
+        )
         .populate('patientId', 'name phoneNumber')
         .populate('clinicId', 'name address')
         .populate('doctorId', 'name specialization')
@@ -216,12 +258,20 @@ export class AppointmentService {
   async update(
     id: string,
     updateAppointmentDto: UpdateAppointmentDto,
+    clinicId: string,
   ): Promise<Appointment | null> {
     try {
       this.logger.log(`Updating appointment ID: ${id}`);
 
       // Recompute minute fields if times are being updated
       const updates: Record<string, unknown> = { ...updateAppointmentDto };
+      if (updateAppointmentDto.doctorId) {
+        await this.validateDoctorForClinic(
+          updateAppointmentDto.doctorId,
+          clinicId,
+        );
+        updates.doctorId = new Types.ObjectId(updateAppointmentDto.doctorId);
+      }
       if (updateAppointmentDto.timeFrom) {
         updates.timeFromMinutes = timeToMinutes(updateAppointmentDto.timeFrom);
       }
@@ -230,7 +280,14 @@ export class AppointmentService {
       }
 
       const result = await this.appointmentModel
-        .findByIdAndUpdate(id, updates, { new: true })
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            clinicId: new Types.ObjectId(clinicId),
+          },
+          updates,
+          { new: true },
+        )
         .exec();
 
       if (result) {
@@ -245,12 +302,15 @@ export class AppointmentService {
     }
   }
 
-  async remove(id: string): Promise<Appointment | null> {
+  async remove(id: string, clinicId: string): Promise<Appointment | null> {
     try {
       this.logger.log(`Soft deleting appointment ID: ${id}`);
       const result = await this.appointmentModel
-        .findByIdAndUpdate(
-          id,
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            clinicId: new Types.ObjectId(clinicId),
+          },
           { delete_status: true, deletedAt: new Date() },
           { new: true },
         )

@@ -5,6 +5,7 @@ import { UserService } from 'src/modules/user/user.service';
 import { LocalStrategy } from './strategy/local.strategy';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UserSchema } from 'src/schema/user.schema';
+import { ClinicSchema } from 'src/schema/clinic.schema';
 import { JwtModule } from '@nestjs/jwt';
 import jwtConfig from './config/jwt-config';
 import { ConfigModule } from '@nestjs/config';
@@ -13,10 +14,11 @@ import refreshJwtConfig from './config/refresh-jwt-config';
 import { RefreshJwtStrategy } from './strategy/refresh.strategy';
 
 @Module({
-  imports:[
+  imports: [
     MongooseModule.forFeature([
-        { name: 'User', schema: UserSchema } ,
-      ]), 
+      { name: 'User', schema: UserSchema },
+      { name: 'Clinic', schema: ClinicSchema },
+    ]),
     JwtModule.registerAsync(jwtConfig.asProvider()),
     JwtModule.registerAsync(refreshJwtConfig.asProvider()),
     ConfigModule.forRoot({
@@ -25,6 +27,12 @@ import { RefreshJwtStrategy } from './strategy/refresh.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService,UserService,LocalStrategy,JwtStrategy,RefreshJwtStrategy],
+  providers: [
+    AuthService,
+    UserService,
+    LocalStrategy,
+    JwtStrategy,
+    RefreshJwtStrategy,
+  ],
 })
 export class AuthModule {}

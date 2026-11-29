@@ -6,23 +6,33 @@ export type PatientDocument = Patient & Document;
 export enum Gender {
   Male = 'Male',
   Female = 'Female',
-  Other = 'Other'
+  Other = 'Other',
 }
 
 @Schema({ timestamps: true, autoIndex: true })
 export class Patient {
-
   @Prop({ required: true, index: true, trim: true })
   name: string;
 
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Organization',
+    required: true,
+    index: true,
+  })
+  organizationId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Clinic', required: true, index: true ,
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Clinic',
+    required: true,
+    index: true,
     set: (value: string | Types.ObjectId) => {
-    if (typeof value === 'string') {
-      return new Types.ObjectId(value);
-    }
-    return value;
-  }
+      if (typeof value === 'string') {
+        return new Types.ObjectId(value);
+      }
+      return value;
+    },
   })
   clinicId: Types.ObjectId;
 
@@ -68,4 +78,6 @@ export const PatientSchema = SchemaFactory.createForClass(Patient);
 // 🔥 Better compound index
 PatientSchema.index({ clinicId: 1, name: 1 });
 PatientSchema.index({ clinicId: 1, phoneNumber: 1 });
+PatientSchema.index({ organizationId: 1, name: 1 });
+PatientSchema.index({ organizationId: 1, phoneNumber: 1 });
 PatientSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

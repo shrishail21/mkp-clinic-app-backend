@@ -8,23 +8,36 @@ import { Types } from 'mongoose';
 export class LabTestBillingService {
   private readonly logger = new Logger(LabTestBillingService.name);
 
-  constructor(@InjectModel('LabTestBilling') private labTestBillingModel: any) {}
-  
-  create(createLabTestBillingDto: CreateLabTestBillingDto) {
-    try {      
-      const data = new this.labTestBillingModel(createLabTestBillingDto);
+  constructor(
+    @InjectModel('LabTestBilling') private labTestBillingModel: any,
+  ) {}
+
+  create(createLabTestBillingDto: CreateLabTestBillingDto, clinicId: string) {
+    try {
+      const data = new this.labTestBillingModel({
+        ...createLabTestBillingDto,
+        clinicId: new Types.ObjectId(clinicId),
+      });
       return data.save();
     } catch (error) {
-      this.logger.error('Error creating LabTestBilling', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Error creating LabTestBilling',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw error;
     }
   }
 
-  findAll() {
+  findAll(clinicId: string) {
     try {
-      return this.labTestBillingModel.find().exec();
+      return this.labTestBillingModel
+        .find({ clinicId: new Types.ObjectId(clinicId) })
+        .exec();
     } catch (error) {
-      this.logger.error('Error finding LabTestBilling', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Error finding LabTestBilling',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw error;
     }
   }
@@ -32,29 +45,56 @@ export class LabTestBillingService {
   findOne(id: string) {
     try {
       const clinicId = new Types.ObjectId(id);
-      return this.labTestBillingModel.find({ clinicId }).exec(); 
+      return this.labTestBillingModel.find({ clinicId }).exec();
     } catch (error) {
-      this.logger.error('Error finding LabTestBilling', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Error finding LabTestBilling',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw error;
     }
   }
 
-  update(id: string, updateLabTestBillingDto: UpdateLabTestBillingDto) {
+  update(
+    id: string,
+    updateLabTestBillingDto: UpdateLabTestBillingDto,
+    clinicId: string,
+  ) {
     try {
       const Id = new Types.ObjectId(id);
-      return this.labTestBillingModel.findByIdAndUpdate(Id, updateLabTestBillingDto, { new: true }).exec();
+      return this.labTestBillingModel
+        .findOneAndUpdate(
+          { _id: Id, clinicId: new Types.ObjectId(clinicId) },
+          {
+            ...updateLabTestBillingDto,
+            clinicId: new Types.ObjectId(clinicId),
+          },
+          { new: true },
+        )
+        .exec();
     } catch (error) {
-      this.logger.error('Error updating LabTestBilling', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Error updating LabTestBilling',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw error;
     }
   }
 
-  remove(id: string) {
+  remove(id: string, clinicId: string) {
     try {
       const Id = new Types.ObjectId(id);
-      return this.labTestBillingModel.findByIdAndDelete(Id).exec();
+      return this.labTestBillingModel
+        .findOneAndDelete({
+          _id: Id,
+          clinicId: new Types.ObjectId(clinicId),
+        })
+        .exec();
     } catch (error) {
-      this.logger.error('Error removing LabTestBilling', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Error removing LabTestBilling',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw error;
     }
   }
