@@ -166,6 +166,7 @@ export class AppointmentService {
   async updateStatus(
     id: string,
     status: AppointmentStatus,
+    clinicId: string,
   ): Promise<Appointment | null> {
     try {
       this.logger.log(
@@ -193,7 +194,14 @@ export class AppointmentService {
       }
 
       const result = await this.appointmentModel
-        .findByIdAndUpdate(id, { status, expiresAt }, { new: true })
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            clinicId: new Types.ObjectId(clinicId),
+          },
+          { status, expiresAt },
+          { new: true },
+        )
         .populate('patientId', 'name phoneNumber')
         .populate('clinicId', 'name address')
         .populate('doctorId', 'name specialization')
@@ -216,6 +224,7 @@ export class AppointmentService {
   async update(
     id: string,
     updateAppointmentDto: UpdateAppointmentDto,
+    clinicId: string,
   ): Promise<Appointment | null> {
     try {
       this.logger.log(`Updating appointment ID: ${id}`);
@@ -230,7 +239,14 @@ export class AppointmentService {
       }
 
       const result = await this.appointmentModel
-        .findByIdAndUpdate(id, updates, { new: true })
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            clinicId: new Types.ObjectId(clinicId),
+          },
+          updates,
+          { new: true },
+        )
         .exec();
 
       if (result) {
@@ -245,12 +261,15 @@ export class AppointmentService {
     }
   }
 
-  async remove(id: string): Promise<Appointment | null> {
+  async remove(id: string, clinicId: string): Promise<Appointment | null> {
     try {
       this.logger.log(`Soft deleting appointment ID: ${id}`);
       const result = await this.appointmentModel
-        .findByIdAndUpdate(
-          id,
+        .findOneAndUpdate(
+          {
+            _id: new Types.ObjectId(id),
+            clinicId: new Types.ObjectId(clinicId),
+          },
           { delete_status: true, deletedAt: new Date() },
           { new: true },
         )

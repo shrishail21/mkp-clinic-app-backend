@@ -31,16 +31,22 @@ import { APP_GUARD } from '@nestjs/core';
 import { Connection } from 'mongoose';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { MongoThrottlerStorage } from './shared/services/mongo-throttler.storage';
-
+import { OrganizationSchema } from './schema/organization.schema';
+import { OrganizationCodeSequenceSchema } from './schema/organization-code-sequence.schema';
+import { OrganizationController } from './modules/organization/organization.controller';
+import { OrganizationService } from './modules/organization/organization.service';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
-      isGlobal: true,  // This makes the config available globally in your app
+      isGlobal: true, // This makes the config available globally in your app
       envFilePath: '.env', // Make sure this points to the correct location of your .env file
     }),
     MongooseModule.forRoot(
-      process.env.DATABASE_URL ?? (() => { throw new Error('DATABASE_URL environment variable is not set'); })()
+      process.env.DATABASE_URL ??
+        (() => {
+          throw new Error('DATABASE_URL environment variable is not set');
+        })(),
     ),
     ThrottlerModule.forRootAsync({
       inject: [getConnectionToken()],
@@ -58,7 +64,10 @@ import { MongoThrottlerStorage } from './shared/services/mongo-throttler.storage
               skipIf: (context) =>
                 context.getClass().name !== 'AuthController' ||
                 context.getHandler().name !== 'login',
-              getTracker: (request: { body?: { email?: unknown }; ip?: string }) => {
+              getTracker: (request: {
+                body?: { email?: unknown };
+                ip?: string;
+              }) => {
                 const email = request.body?.email;
                 return typeof email === 'string' && email.trim()
                   ? `email:${email.trim().toLowerCase()}`
@@ -83,9 +92,14 @@ import { MongoThrottlerStorage } from './shared/services/mongo-throttler.storage
     MongooseModule.forFeature([
       { name: 'Patient', schema: PatientSchema },
       { name: 'Prescription', schema: PrescriptionSchema },
-      { name: 'User', schema: UserSchema } ,
+      { name: 'User', schema: UserSchema },
       { name: 'Drugs', schema: DrugsSchema },
       { name: 'Clinic', schema: ClinicSchema },
+      { name: 'Organization', schema: OrganizationSchema },
+      {
+        name: 'OrganizationCodeSequence',
+        schema: OrganizationCodeSequenceSchema,
+      },
       { name: 'LabTestBilling', schema: LabTestBillingSchema },
       { name: 'MedicinesBilling', schema: MedicinesBillingSchema },
       { name: 'Invoice', schema: InvoiceSchema },
@@ -95,15 +109,24 @@ import { MongoThrottlerStorage } from './shared/services/mongo-throttler.storage
     ServicesBillingModule,
     LabTestBillingModule,
     MedicinesBillingModule,
-    InvoiceModule
+    InvoiceModule,
   ],
-  controllers: [AppController, PatientController, PrescriptionsController, UserController, DrugsController, ClinicController,],
+  controllers: [
+    AppController,
+    PatientController,
+    PrescriptionsController,
+    UserController,
+    DrugsController,
+    ClinicController,
+    OrganizationController,
+  ],
   providers: [
     PatientService,
     PrescriptionsService,
     UserService,
     DrugsService,
     ClinicService,
+    OrganizationService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })

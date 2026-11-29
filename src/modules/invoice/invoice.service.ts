@@ -13,10 +13,13 @@ export class InvoiceService {
     @InjectModel('MedicinesBilling') private medicinesBillingModel: any,
   ) {}
 
-  async create(createInvoiceDto: CreateInvoiceDto) {
+  async create(createInvoiceDto: CreateInvoiceDto, clinicId: string) {
     try {
       // Create the invoice
-      const invoice = new this.invoiceModel(createInvoiceDto);
+      const invoice = new this.invoiceModel({
+        ...createInvoiceDto,
+        clinicId: new Types.ObjectId(clinicId),
+      });
       const savedInvoice = await invoice.save();
 
       // Process each item - if it's a medicine, reduce its quantity
@@ -26,7 +29,7 @@ export class InvoiceService {
             const medicineId = new Types.ObjectId(item.itemId);
             await this.medicinesBillingModel
               .findByIdAndUpdate(
-                medicineId,
+                { _id: medicineId, clinicId: new Types.ObjectId(clinicId) },
                 { $inc: { quantity: -item.quantity } },
                 { new: true },
               )
@@ -51,10 +54,17 @@ export class InvoiceService {
     }
   }
 
-  async findAllWithPagination(page: number = 1, limit: number = 3) {
+  async findAllWithPagination(
+    clinicId: string,
+    page: number = 1,
+    limit: number = 3,
+  ) {
     try {
       const skip = (page - 1) * limit;
-      const filter = { delete_status: { $ne: true } };
+      const filter = {
+        clinicId: new Types.ObjectId(clinicId),
+        delete_status: { $ne: true },
+      };
       const total = await this.invoiceModel.countDocuments(filter).exec();
       const invoices = await this.invoiceModel
         .find(filter)
@@ -81,12 +91,13 @@ export class InvoiceService {
     }
   }
 
-  findOne(id: string) {
+  findOne(id: string, clinicId: string) {
     try {
       const invoiceId = new Types.ObjectId(id);
       return this.invoiceModel
         .findOne({
           _id: invoiceId,
+          clinicId: new Types.ObjectId(clinicId),
           delete_status: { $ne: true },
         })
         .exec();
@@ -136,6 +147,7 @@ export class InvoiceService {
 
   async findByPatientWithPagination(
     patientId: string,
+    clinicId: string,
     page: number = 1,
     limit: number = 3,
   ) {
@@ -144,7 +156,11 @@ export class InvoiceService {
       const safeLimit = Math.min(3, Math.max(1, limit));
       const skip = (safePage - 1) * safeLimit;
       const pId = new Types.ObjectId(patientId);
-      const filter = { patientId: pId, delete_status: { $ne: true } };
+      const filter = {
+        patientId: pId,
+        clinicId: new Types.ObjectId(clinicId),
+        delete_status: { $ne: true },
+      };
 
       const [data, total] = await Promise.all([
         this.invoiceModel
@@ -192,13 +208,17 @@ export class InvoiceService {
     }
   }
 
-  update(id: string, updateInvoiceDto: UpdateInvoiceDto) {
+  update(id: string, updateInvoiceDto: UpdateInvoiceDto, clinicId: string) {
     try {
       const invoiceId = new Types.ObjectId(id);
       return this.invoiceModel
         .findOneAndUpdate(
-          { _id: invoiceId, delete_status: { $ne: true } },
-          updateInvoiceDto,
+          {
+            _id: invoiceId,
+            clinicId: new Types.ObjectId(clinicId),
+            delete_status: { $ne: true },
+          },
+          { ...updateInvoiceDto, clinicId: new Types.ObjectId(clinicId) },
           { new: true },
         )
         .exec();
@@ -211,14 +231,18 @@ export class InvoiceService {
     }
   }
 
-  remove(id: string) {
+  remove(id: string, clinicId: string) {
     try {
       const invoiceId = new Types.ObjectId(id);
       const deletedAt = new Date();
       const expiresAt = new Date(deletedAt.getTime() + 60_000);
       return this.invoiceModel
         .findOneAndUpdate(
-          { _id: invoiceId, delete_status: { $ne: true } },
+          {
+            _id: invoiceId,
+            clinicId: new Types.ObjectId(clinicId),
+            delete_status: { $ne: true },
+          },
           { $set: { delete_status: true, deletedAt, expiresAt } },
           { new: true },
         )
@@ -232,10 +256,14 @@ export class InvoiceService {
     }
   }
 
-  async getLatestInvoiceByPatient(patientId: string) {
+  async getLatestInvoiceByPatient(patientId: string, clinicId: string) {
     const pId = new Types.ObjectId(patientId);
     const invoice = await this.invoiceModel
-      .findOne({ patientId: pId, delete_status: { $ne: true } })
+      .findOne({
+        patientId: pId,
+        clinicId: new Types.ObjectId(clinicId),
+        delete_status: { $ne: true },
+      })
       .sort({ createdAt: -1 })
       .exec();
 

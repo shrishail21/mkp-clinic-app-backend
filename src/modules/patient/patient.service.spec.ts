@@ -1,97 +1,158 @@
+import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { OrganizationRole, Role } from 'src/schema/user.schema';
 import { PatientService } from './patient.service';
 
 describe('PatientService', () => {
   let service: PatientService;
   let patientModel: any;
-  let prescriptionModel: any;
-  let invoiceModel: any;
+  let clinicModel: any;
+  let organizationModel: any;
+
+  const organizationId = '507f191e810c19729de860ea';
+  const clinicId = '507f191e810c19729de860eb';
+  const user = {
+    clinicId,
+    organizationId,
+    organizationRole: OrganizationRole.OWNER,
+    role: Role.ADMIN,
+  };
 
   beforeEach(async () => {
     patientModel = {
+      create: jest.fn(),
       findOne: jest.fn(),
+      find: jest.fn(),
       findOneAndUpdate: jest.fn(),
     };
-    prescriptionModel = {
-      updateMany: jest.fn(),
-    };
-    invoiceModel = {
-      updateMany: jest.fn(),
-    };
+    clinicModel = { findOne: jest.fn() };
+    organizationModel = { findById: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PatientService,
         { provide: getModelToken('Patient'), useValue: patientModel },
-        { provide: getModelToken('Clinic'), useValue: {} },
-        { provide: getModelToken('Prescription'), useValue: prescriptionModel },
-        { provide: getModelToken('Invoice'), useValue: invoiceModel },
+        { provide: getModelToken('Clinic'), useValue: clinicModel },
+        { provide: getModelToken('Organization'), useValue: organizationModel },
       ],
     }).compile();
 
     service = module.get<PatientService>(PatientService);
   });
 
-  it('should be defined', () => {
-    expect(service).toBeDefined();
+  it('creates a patient under the organization and selected clinic', async () => {
+    const patient = { _id: new Types.ObjectId(), name: 'Jane Doe' };
+    clinicModel.findOne.mockResolvedValue({
+      _id: new Types.ObjectId(clinicId),
+    });
+    patientModel.findOne.mockResolvedValueOnce(null).mockReturnValueOnce({
+      sort: () => ({ exec: jest.fn().mockResolvedValue(null) }),
+    });
+    organizationModel.findById.mockResolvedValue({
+      _id: new Types.ObjectId(organizationId),
+      name: 'HealSync',
+      code: 'HEA-0001',
+    });
+    patientModel.create.mockResolvedValue(patient);
+
+    const result = await service.createPatient(
+      {
+        name: 'Jane Doe',
+        clinicId,
+        phoneNumber: '1234567890',
+      } as any,
+      user,
+    );
+
+    expect(patientModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clinicId: new Types.ObjectId(clinicId),
+        organizationId: new Types.ObjectId(organizationId),
+        uhid: expect.stringMatching(/^HEA-0001-\d{4}-\d{6}$/),
+      }),
+    );
+    expect(patientModel.findOne).toHaveBeenNthCalledWith(2, {
+      uhid: {
+        $regex: `^HEA-0001-${new Date().getFullYear()}-`,
+      },
+    });
+    expect(result.data).toBe(patient);
   });
 
-  it('sets a three-day patient TTL and one-minute related-record TTLs', async () => {
-    const patientId = '507f191e810c19729de860ea';
-    const patient = { _id: new Types.ObjectId(patientId), delete_status: true };
-    patientModel.findOne.mockResolvedValue({ _id: new Types.ObjectId(patientId) });
-    patientModel.findOneAndUpdate.mockReturnValue({
-      exec: jest.fn().mockResolvedValue(patient),
-    });
-    prescriptionModel.updateMany.mockReturnValue({
-      exec: jest.fn().mockResolvedValue({ modifiedCount: 2 }),
-    });
-    invoiceModel.updateMany.mockReturnValue({
-      exec: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+  it('searches shared patients by organization rather than selected clinic', async () => {
+    const patients = [{ name: 'Jane Doe' }];
+    patientModel.find.mockReturnValue({
+      limit: () => ({ exec: jest.fn().mockResolvedValue(patients) }),
     });
 
-    const result = await service.deletePatient(patientId);
+    const result = await service.getPatient({ name: 'Jane', clinicId }, user);
 
-    expect(prescriptionModel.updateMany).toHaveBeenCalledWith(
-      { patient: expect.any(Types.ObjectId), delete_status: { $ne: true } },
+    expect(patientModel.find).toHaveBeenCalledWith({
+      organizationId: new Types.ObjectId(organizationId),
+      delete_status: { $ne: true },
+      name: { $regex: 'Jane', $options: 'i' },
+    });
+    expect(result.data).toEqual(patients);
+  });
+
+  it('does not allow patient updates to change organization or clinic ownership', async () => {
+    patientModel.findOne.mockResolvedValue({
+      _id: new Types.ObjectId('507f191e810c19729de860ec'),
+      organizationId: new Types.ObjectId(organizationId),
+      phoneNumber: '1234567890',
+    });
+    patientModel.findOneAndUpdate.mockResolvedValue({ name: 'Updated Name' });
+
+    await service.updatePatient(
+      '507f191e810c19729de860ec',
       {
-        $set: {
-          delete_status: true,
-          deletedAt: expect.any(Date),
-          expiresAt: expect.any(Date),
-        },
-      },
+        name: 'Updated Name',
+        organizationId: '507f191e810c19729de860ee',
+        clinicId: '507f191e810c19729de860ef',
+      } as any,
+      user,
     );
-    const prescriptionsUpdate = prescriptionModel.updateMany.mock.calls[0][1].$set;
-    const invoicesUpdate = invoiceModel.updateMany.mock.calls[0][1].$set;
-    expect(invoiceModel.updateMany).toHaveBeenCalledWith(
-      { patientId: expect.any(Types.ObjectId), delete_status: { $ne: true } },
-      {
-        $set: {
-          delete_status: true,
-          deletedAt: prescriptionsUpdate.deletedAt,
-          expiresAt: prescriptionsUpdate.expiresAt,
-        },
-      },
-    );
-    expect(prescriptionsUpdate.expiresAt.getTime() - prescriptionsUpdate.deletedAt.getTime()).toBe(60_000);
-    expect(invoicesUpdate.expiresAt.getTime() - invoicesUpdate.deletedAt.getTime()).toBe(60_000);
+
     expect(patientModel.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: expect.any(Types.ObjectId), delete_status: { $ne: true } },
+      expect.objectContaining({
+        organizationId: new Types.ObjectId(organizationId),
+      }),
+      { $set: { name: 'Updated Name' } },
+      { new: true, runValidators: true },
+    );
+  });
+
+  it('archives a patient without deleting the patient history', async () => {
+    const archivedPatient = { delete_status: true };
+    patientModel.findOneAndUpdate.mockResolvedValue(archivedPatient);
+
+    const result = await service.deletePatient(
+      '507f191e810c19729de860ec',
+      user,
+    );
+
+    expect(patientModel.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: new Types.ObjectId(organizationId),
+      }),
       {
-        $set: {
-          delete_status: true,
-          deletedAt: prescriptionsUpdate.deletedAt,
-          expiresAt: expect.any(Date),
-        },
+        $set: { delete_status: true, deletedAt: expect.any(Date) },
+        $unset: { expiresAt: 1 },
       },
       { new: true },
     );
-    const patientUpdate = patientModel.findOneAndUpdate.mock.calls[0][1].$set;
-    expect(patientUpdate.expiresAt.getTime() - patientUpdate.deletedAt.getTime())
-      .toBe(3 * 24 * 60 * 60 * 1000);
-    expect(result.status).toBe(200);
+    expect(result.data).toBe(archivedPatient);
+  });
+
+  it('does not let clinic staff archive a shared patient', async () => {
+    await expect(
+      service.deletePatient('507f191e810c19729de860ec', {
+        ...user,
+        organizationRole: undefined,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(patientModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 });

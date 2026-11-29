@@ -7,6 +7,8 @@ import { MedicinesBillingSchema } from 'src/schema/medicines-billing.schema';
 import { InvoiceAnalyticsService } from './invoice-analytics.service';
 import { InvoiceAnalyticsController } from './invoice-analytics.controller';
 import { UserSchema } from 'src/schema/user.schema';
+import { ClinicSchema } from 'src/schema/clinic.schema';
+import { PatientSchema } from 'src/schema/patient.schema';
 
 @Module({
   imports: [
@@ -14,6 +16,8 @@ import { UserSchema } from 'src/schema/user.schema';
       { name: 'Invoice', schema: InvoiceSchema },
       { name: 'MedicinesBilling', schema: MedicinesBillingSchema },
       { name: 'User', schema: UserSchema },
+      { name: 'Clinic', schema: ClinicSchema },
+      { name: 'Patient', schema: PatientSchema },
     ]),
   ],
   controllers: [InvoiceController, InvoiceAnalyticsController],

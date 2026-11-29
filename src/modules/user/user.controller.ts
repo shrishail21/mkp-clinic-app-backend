@@ -20,11 +20,17 @@ import { UpdatePasswordDto } from 'src/dto/update-password.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles/roles.guard';
 import { Roles } from 'src/auth/decorators/Role.decorator';
-import { Role } from 'src/schema/user.schema';
+import { OrganizationRole, Role } from 'src/schema/user.schema';
 import { Throttle } from '@nestjs/throttler';
 
 type AuthenticatedRequest = {
-  user: { id: string; role: Role; clinicId: string };
+  user: {
+    id: string;
+    role: Role;
+    clinicId: string;
+    organizationId: string;
+    organizationRole?: OrganizationRole;
+  };
 };
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -34,7 +40,14 @@ export class UserController {
 
   constructor(private readonly userService: UserService) {}
   private ensureSelfOrAdmin(id: string, request: AuthenticatedRequest): void {
-    if (String(request.user.id) !== id && request.user.role !== Role.ADMIN) {
+    const isOrganizationAdmin =
+      request.user.organizationRole === OrganizationRole.OWNER ||
+      request.user.organizationRole === OrganizationRole.ADMIN;
+    if (
+      String(request.user.id) !== id &&
+      request.user.role !== Role.ADMIN &&
+      !isOrganizationAdmin
+    ) {
       throw new ForbiddenException('You can only access your own user record');
     }
   }
@@ -98,8 +111,15 @@ export class UserController {
 
   @Delete('delete/:id')
   @Roles([Role.ADMIN])
-  async deleteUser(@Param('id') id: string): Promise<any> {
-    const data = await this.userService.deleteUser(id);
+  async deleteUser(
+    @Param('id') id: string,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<any> {
+    const data = await this.userService.deleteUser(
+      id,
+      request.user.organizationId,
+      request.user.clinicId,
+    );
     return data;
   }
   @Get('/:id')
@@ -108,7 +128,10 @@ export class UserController {
     @Req() request: AuthenticatedRequest,
   ): Promise<any> {
     this.ensureSelfOrAdmin(id, request);
-    const data = await this.userService.getUserById(id);
+    const data = await this.userService.getUserById(
+      id,
+      request.user.organizationId,
+    );
     return data;
   }
   @Get('/profile/:id')
@@ -117,7 +140,10 @@ export class UserController {
     @Req() request: AuthenticatedRequest,
   ): Promise<any> {
     this.ensureSelfOrAdmin(id, request);
-    const data = await this.userService.getProfile(id);
+    const data = await this.userService.getProfile(
+      id,
+      request.user.organizationId,
+    );
     return data;
   }
 
@@ -126,8 +152,14 @@ export class UserController {
   async updateUser(
     @Param('id') id: string,
     @Body() updateData: UpdateUserDto,
+    @Req() request: AuthenticatedRequest,
   ): Promise<any> {
-    const data = await this.userService.updateUser(id, updateData);
+    const data = await this.userService.updateUser(
+      id,
+      updateData,
+      request.user.organizationId,
+      request.user.clinicId,
+    );
     return data;
   }
 
@@ -139,7 +171,11 @@ export class UserController {
   ): Promise<any> {
     this.ensureSelfOrAdmin(id, request);
     this.logger.log('Password update request received');
-    const data = await this.userService.updatePassword(id, passwordData);
+    const data = await this.userService.updatePassword(
+      id,
+      passwordData,
+      request.user.organizationId,
+    );
     return data;
   }
 }

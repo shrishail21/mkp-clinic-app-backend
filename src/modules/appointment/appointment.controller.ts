@@ -65,8 +65,13 @@ export class AppointmentController {
   async updateStatus(
     @Param('id') id: string,
     @Body() updateStatusDto: UpdateStatusDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.appointmentService.updateStatus(id, updateStatusDto.status);
+    return this.appointmentService.updateStatus(
+      id,
+      updateStatusDto.status,
+      request.user.clinicId,
+    );
   }
 
   @Roles([Role.ADMIN, Role.DOCTOR])
@@ -74,13 +79,18 @@ export class AppointmentController {
   async update(
     @Param('id') id: string,
     @Body() updateAppointmentDto: UpdateAppointmentDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.appointmentService.update(id, updateAppointmentDto);
+    return this.appointmentService.update(
+      id,
+      updateAppointmentDto,
+      request.user.clinicId,
+    );
   }
 
   @Roles([Role.ADMIN])
   @Delete(':id')
-  async remove(@Param('id') id: string) {
-    return this.appointmentService.remove(id);
+  async remove(@Param('id') id: string, @Req() request: AuthenticatedRequest) {
+    return this.appointmentService.remove(id, request.user.clinicId);
   }
 }

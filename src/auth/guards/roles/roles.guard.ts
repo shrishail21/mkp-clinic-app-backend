@@ -1,7 +1,20 @@
-import { CanActivate, ExecutionContext, Injectable, Logger, ForbiddenException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Logger,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from 'src/auth/decorators/Role.decorator';
-import { Role } from 'src/schema/user.schema';
+import { OrganizationRole, Role } from 'src/schema/user.schema';
+
+type RolesRequest = {
+  user?: {
+    role?: Role;
+    organizationRole?: OrganizationRole;
+  };
+};
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -20,7 +33,7 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<RolesRequest>();
     const user = request.user;
 
     this.logger.log(`Required roles: ${JSON.stringify(requiredRoles)}`);
@@ -29,15 +42,27 @@ export class RolesGuard implements CanActivate {
     // If user is not authenticated, throw 403
     if (!user || !user.role) {
       this.logger.warn('Access denied: User not authenticated or role missing');
-      throw new ForbiddenException('You are not a valid user to access this resource');
+      throw new ForbiddenException(
+        'You are not a valid user to access this resource',
+      );
     }
 
     // Check if user has any of the required roles
-    const hasRole = requiredRoles.some((role) => user.role === role);
-    
+    const isOrganizationAdmin =
+      user.organizationRole === OrganizationRole.OWNER ||
+      user.organizationRole === OrganizationRole.ADMIN;
+    const hasRole = requiredRoles.some(
+      (role) =>
+        user.role === role || (role === Role.ADMIN && isOrganizationAdmin),
+    );
+
     if (!hasRole) {
-      this.logger.warn(`Access denied: User role "${user.role}" not in required roles ${JSON.stringify(requiredRoles)}`);
-      throw new ForbiddenException('You are not a valid user to access this resource');
+      this.logger.warn(
+        `Access denied: User role "${user.role}" not in required roles ${JSON.stringify(requiredRoles)}`,
+      );
+      throw new ForbiddenException(
+        'You are not a valid user to access this resource',
+      );
     }
 
     return true;

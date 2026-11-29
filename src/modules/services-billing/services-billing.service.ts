@@ -8,33 +8,59 @@ import { Types } from 'mongoose';
 export class ServicesBillingService {
   private readonly logger = new Logger(ServicesBillingService.name);
 
-  constructor(@InjectModel('ServicesBilling') private servicesBillingModel: any) {}
-  create(createServicesBillingDto: CreateServicesBillingDto) {
-    try {      
-      const data = new this.servicesBillingModel(createServicesBillingDto);
+  constructor(
+    @InjectModel('ServicesBilling') private servicesBillingModel: any,
+  ) {}
+  create(createServicesBillingDto: CreateServicesBillingDto, clinicId: string) {
+    try {
+      const data = new this.servicesBillingModel({
+        ...createServicesBillingDto,
+        clinicId: new Types.ObjectId(clinicId),
+      });
       return data.save();
     } catch (error) {
-      this.logger.error('Error creating ServicesBilling', error instanceof Error ? error.stack : String(error));
+      this.logger.error(
+        'Error creating ServicesBilling',
+        error instanceof Error ? error.stack : String(error),
+      );
       throw error; // rethrow or handle as needed
     }
   }
 
-  findAll() {
-    return `This action returns all servicesBilling`;
+  findAll(clinicId: string) {
+    return this.servicesBillingModel
+      .find({ clinicId: new Types.ObjectId(clinicId) })
+      .exec();
   }
 
-  findOne(id: string) {
-    const clinicId = new Types.ObjectId(id);
-    return this.servicesBillingModel.find({ clinicId }).exec(); 
+  findOne(clinicId: string) {
+    return this.servicesBillingModel
+      .find({ clinicId: new Types.ObjectId(clinicId) })
+      .exec();
   }
 
-  update(id: string, updateServicesBillingDto: UpdateServicesBillingDto) {
+  update(
+    id: string,
+    updateServicesBillingDto: UpdateServicesBillingDto,
+    clinicId: string,
+  ) {
     const serviceId = new Types.ObjectId(id);
-    return this.servicesBillingModel.findByIdAndUpdate({ _id: serviceId }, updateServicesBillingDto, { new: true }).exec();
+    return this.servicesBillingModel
+      .findOneAndUpdate(
+        { _id: serviceId, clinicId: new Types.ObjectId(clinicId) },
+        { ...updateServicesBillingDto, clinicId: new Types.ObjectId(clinicId) },
+        { new: true },
+      )
+      .exec();
   }
 
-  remove(id: string) {
+  remove(id: string, clinicId: string) {
     const serviceId = new Types.ObjectId(id);
-    return this.servicesBillingModel.findByIdAndDelete({ _id: serviceId }).exec();
+    return this.servicesBillingModel
+      .findOneAndDelete({
+        _id: serviceId,
+        clinicId: new Types.ObjectId(clinicId),
+      })
+      .exec();
   }
 }

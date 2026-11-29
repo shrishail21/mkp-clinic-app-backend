@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import { Clinic } from './clinic.schema';
 import { Patient } from './patient.schema';
 
 export type PrescriptionDocument = Prescription & Document;
@@ -40,6 +41,14 @@ export class Prescription {
     index: true,
   })
   patient: Types.ObjectId;
+
+  @Prop({
+    type: Types.ObjectId,
+    required: true,
+    ref: Clinic.name,
+    index: true,
+  })
+  clinicId: Types.ObjectId;
 
   @Prop({ type: Types.ObjectId, ref: 'User', index: true })
   prescribedBy?: Types.ObjectId;
