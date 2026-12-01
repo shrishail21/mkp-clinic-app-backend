@@ -35,6 +35,9 @@ import { OrganizationSchema } from './schema/organization.schema';
 import { OrganizationCodeSequenceSchema } from './schema/organization-code-sequence.schema';
 import { OrganizationController } from './modules/organization/organization.controller';
 import { OrganizationService } from './modules/organization/organization.service';
+import { AllergySchema } from './schema/allergy.schema';
+import { AllergyController } from './modules/allergy/allergy.controller';
+import { AllergyService } from './modules/allergy/allergy.service';
 
 @Module({
   imports: [
@@ -91,6 +94,7 @@ import { OrganizationService } from './modules/organization/organization.service
     }),
     MongooseModule.forFeature([
       { name: 'Patient', schema: PatientSchema },
+      { name: 'Allergy', schema: AllergySchema },
       { name: 'Prescription', schema: PrescriptionSchema },
       { name: 'User', schema: UserSchema },
       { name: 'Drugs', schema: DrugsSchema },
@@ -114,6 +118,7 @@ import { OrganizationService } from './modules/organization/organization.service
   controllers: [
     AppController,
     PatientController,
+    AllergyController,
     PrescriptionsController,
     UserController,
     DrugsController,
@@ -122,6 +127,7 @@ import { OrganizationService } from './modules/organization/organization.service
   ],
   providers: [
     PatientService,
+    AllergyService,
     PrescriptionsService,
     UserService,
     DrugsService,

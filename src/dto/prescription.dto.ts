@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
     IsArray,
+    IsDateString,
     IsNumber,
     IsOptional,
     IsString,
@@ -51,4 +52,8 @@ export class PrescriptionDto {
     @IsOptional()
     @IsString()
     Diagnosis?: string;
+
+    @IsOptional()
+    @IsDateString()
+    followUpDate?: string;
 }

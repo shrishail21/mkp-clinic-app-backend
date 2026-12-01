@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import { AllergyDetails, AllergyDetailsSchema } from './allergy.schema';
 
 export type PatientDocument = Patient & Document;
 
@@ -62,6 +63,12 @@ export class Patient {
 
   @Prop({ default: null })
   bloodSugarLevel?: number;
+
+  @Prop({ default: null, trim: true })
+  bloodGroup?: string;
+
+  @Prop({ type: [AllergyDetailsSchema], default: [] })
+  allergies?: AllergyDetails[];
 
   @Prop({ default: false })
   delete_status?: boolean;

@@ -34,6 +34,31 @@ $ yarn install
 
 This repository uses Yarn Classic (`yarn.lock`) as its sole package manager. Do not use npm to install dependencies or commit an npm lockfile. Docker builds install dependencies from `yarn.lock` with `--frozen-lockfile`.
 
+## Patient allergies and blood group
+
+Patient creation and updates accept optional `bloodGroup` and `allergies` fields.
+Allergies are stored as snapshots on the patient; updates replace the entire
+array, and an empty array clears it. For example:
+
+```json
+{
+  "bloodGroup": "O+",
+  "allergies": [
+    {
+      "name": "Penicillin",
+      "category": "MEDICATION",
+      "description": "Penicillin antibiotic allergy"
+    }
+  ]
+}
+```
+
+The shared allergy catalog is available to authenticated admins, doctors, and
+receptionists via `GET /allergies`. Admins can add entries with
+`POST /allergies/create`, using the same allergy object shown above. Catalog
+entries have their own `_id`, `createdAt`, and `updatedAt`; changing the catalog
+does not change patient snapshots.
+
 ## Git hooks
 
 Husky installs a pre-commit hook when dependencies are installed. Before a commit, `lint-staged` runs ESLint and Prettier checks on staged code and Prettier checks on staged JSON, Markdown, and YAML files. Fix any reported issues and stage the fixes before committing.

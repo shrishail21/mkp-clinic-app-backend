@@ -44,6 +44,13 @@ describe('PatientService', () => {
 
   it('creates a patient under the organization and selected clinic', async () => {
     const patient = { _id: new Types.ObjectId(), name: 'Jane Doe' };
+    const allergies = [
+      {
+        name: 'Penicillin',
+        category: 'MEDICATION',
+        description: 'Penicillin antibiotic allergy',
+      },
+    ];
     clinicModel.findOne.mockResolvedValue({
       _id: new Types.ObjectId(clinicId),
     });
@@ -62,6 +69,8 @@ describe('PatientService', () => {
         name: 'Jane Doe',
         clinicId,
         phoneNumber: '1234567890',
+        bloodGroup: 'O+',
+        allergies,
       } as any,
       user,
     );
@@ -71,6 +80,8 @@ describe('PatientService', () => {
         clinicId: new Types.ObjectId(clinicId),
         organizationId: new Types.ObjectId(organizationId),
         uhid: expect.stringMatching(/^HEA-0001-\d{4}-\d{6}$/),
+        bloodGroup: 'O+',
+        allergies,
       }),
     );
     expect(patientModel.findOne).toHaveBeenNthCalledWith(2, {
@@ -79,6 +90,40 @@ describe('PatientService', () => {
       },
     });
     expect(result.data).toBe(patient);
+  });
+
+  it.each([
+    [[]],
+    [
+      [
+        {
+          name: 'Penicillin',
+          category: 'MEDICATION',
+          description: 'Antibiotic allergy',
+        },
+      ],
+    ],
+  ])('replaces patient allergy details with %j', async (allergies) => {
+    patientModel.findOne.mockResolvedValue({
+      _id: new Types.ObjectId('507f191e810c19729de860ec'),
+      organizationId: new Types.ObjectId(organizationId),
+      phoneNumber: '1234567890',
+    });
+    patientModel.findOneAndUpdate.mockResolvedValue({});
+
+    await service.updatePatient(
+      '507f191e810c19729de860ec',
+      { bloodGroup: 'AB-', allergies },
+      user,
+    );
+
+    expect(patientModel.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: new Types.ObjectId(organizationId),
+      }),
+      { $set: { bloodGroup: 'AB-', allergies } },
+      { new: true, runValidators: true },
+    );
   });
 
   it('searches shared patients by organization rather than selected clinic', async () => {

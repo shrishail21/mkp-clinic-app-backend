@@ -244,10 +244,12 @@ export class PrescriptionsService {
       };
     }
 
+    const dataWithDoctor = await this.attachDoctorNames(data);
+
     return {
       status: 200,
       message: 'Prescriptions retrieved successfully',
-      data,
+      data: dataWithDoctor,
       error: null,
       pagination: {
         page: safePage,
@@ -256,6 +258,53 @@ export class PrescriptionsService {
         totalPages: Math.max(1, Math.ceil(total / safeLimit)),
       },
     };
+  }
+
+  /**
+   * Looks up the prescribing doctor's name for each prescription so the
+   * prescription stays bound to the doctor who actually created it, instead
+   * of relying on the currently active/logged-in doctor on the client.
+   */
+  private async attachDoctorNames(prescriptions: Prescription[]) {
+    const doctorIds = Array.from(
+      new Set(
+        prescriptions
+          .map((prescription) => prescription.prescribedBy?.toString())
+          .filter((doctorId): doctorId is string => Boolean(doctorId)),
+      ),
+    ).map((doctorId) => new Types.ObjectId(doctorId));
+
+    const doctors = doctorIds.length
+      ? await this.usersModel
+          .find({ _id: { $in: doctorIds } }, 'name specialization')
+          .exec()
+      : [];
+    const doctorMap = new Map(
+      doctors.map((doctor) => [
+        doctor._id.toString(),
+        { name: doctor.name, specialization: doctor.specialization },
+      ]),
+    );
+
+    return prescriptions.map((prescription) => {
+      const plainPrescription =
+        typeof (prescription as { toObject?: () => Record<string, unknown> })
+          .toObject === 'function'
+          ? (
+              prescription as unknown as {
+                toObject: () => Record<string, unknown>;
+              }
+            ).toObject()
+          : { ...prescription };
+      const doctor = prescription.prescribedBy
+        ? doctorMap.get(prescription.prescribedBy.toString())
+        : undefined;
+      return {
+        ...plainPrescription,
+        doctorName: doctor?.name ?? null,
+        doctorSpecialization: doctor?.specialization ?? null,
+      };
+    });
   }
 
   async getPrescriptionsByIdWithPatientData(
@@ -300,6 +349,17 @@ export class PrescriptionsService {
           },
         },
         {
+          $lookup: {
+            from: 'users',
+            localField: 'prescribedBy',
+            foreignField: '_id',
+            as: 'doctorData',
+          },
+        },
+        {
+          $unwind: { path: '$doctorData', preserveNullAndEmptyArrays: true },
+        },
+        {
           $project: {
             _id: 1,
             drug: 1,
@@ -314,6 +374,12 @@ export class PrescriptionsService {
             bloodPressure: 1,
             pulseRate: 1,
             bloodSugarLevel: 1,
+            followUpDate: 1,
+            prescribedBy: 1,
+            doctorName: { $ifNull: ['$doctorData.name', null] },
+            doctorSpecialization: {
+              $ifNull: ['$doctorData.specialization', null],
+            },
             patientData: {
               $ifNull: [
                 {

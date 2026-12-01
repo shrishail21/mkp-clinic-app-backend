@@ -105,6 +105,8 @@ export class PatientService {
         bloodPressure: patientData.bloodPressure,
         pulseRate: patientData.pulseRate,
         bloodSugarLevel: patientData.bloodSugarLevel,
+        bloodGroup: patientData.bloodGroup,
+        allergies: patientData.allergies,
         clinicId,
         organizationId,
         uhid,
@@ -225,6 +227,8 @@ export class PatientService {
         | 'bloodPressure'
         | 'pulseRate'
         | 'bloodSugarLevel'
+        | 'bloodGroup'
+        | 'allergies'
       >
     > = {};
     if (updatePatientData.name !== undefined) {
@@ -253,6 +257,12 @@ export class PatientService {
     }
     if (updatePatientData.bloodSugarLevel !== undefined) {
       updates.bloodSugarLevel = updatePatientData.bloodSugarLevel;
+    }
+    if (updatePatientData.bloodGroup !== undefined) {
+      updates.bloodGroup = updatePatientData.bloodGroup;
+    }
+    if (updatePatientData.allergies !== undefined) {
+      updates.allergies = updatePatientData.allergies;
     }
 
     const updatedPatient = await this.patientModel.findOneAndUpdate(

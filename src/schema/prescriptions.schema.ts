@@ -68,6 +68,9 @@ export class Prescription {
   @Prop({ default: null })
   bloodSugarLevel?: number;
 
+  @Prop({ type: Date, default: null })
+  followUpDate?: Date;
+
   @Prop({ default: false })
   delete_status?: boolean;
 
