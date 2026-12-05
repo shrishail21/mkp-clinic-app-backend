@@ -191,11 +191,24 @@ describe('PatientService', () => {
     expect(result.data).toBe(archivedPatient);
   });
 
+  it('allows a clinic admin to archive a patient without an organization role', async () => {
+    const archivedPatient = { delete_status: true };
+    patientModel.findOneAndUpdate.mockResolvedValue(archivedPatient);
+
+    await service.deletePatient('507f191e810c19729de860ec', {
+      ...user,
+      organizationRole: undefined,
+    });
+
+    expect(patientModel.findOneAndUpdate).toHaveBeenCalled();
+  });
+
   it('does not let clinic staff archive a shared patient', async () => {
     await expect(
       service.deletePatient('507f191e810c19729de860ec', {
         ...user,
         organizationRole: undefined,
+        role: Role.DOCTOR,
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(patientModel.findOneAndUpdate).not.toHaveBeenCalled();

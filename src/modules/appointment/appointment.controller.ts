@@ -18,11 +18,17 @@ import { UpdateStatusDto } from '../../dto/update-status.dto';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles/roles.guard';
 import { Roles } from 'src/auth/decorators/Role.decorator';
-import { Role } from 'src/schema/user.schema';
+import { OrganizationRole, Role } from 'src/schema/user.schema';
 import { Throttle } from '@nestjs/throttler';
+import { isAdminUser } from 'src/shared/functions/user-permissions';
 
 type AuthenticatedRequest = {
-  user: { id: string; role: Role; clinicId: string };
+  user: {
+    id: string;
+    role: Role;
+    clinicId: string;
+    organizationRole?: OrganizationRole;
+  };
 };
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -49,6 +55,7 @@ export class AppointmentController {
     @Req() request: AuthenticatedRequest,
   ) {
     if (
+      !isAdminUser(request.user) &&
       request.user.role === Role.DOCTOR &&
       String(doctorId) !== String(request.user.id)
     ) {

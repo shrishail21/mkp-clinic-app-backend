@@ -8,6 +8,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from 'src/auth/decorators/Role.decorator';
 import { OrganizationRole, Role } from 'src/schema/user.schema';
+import { isAdminUser } from 'src/shared/functions/user-permissions';
 
 type RolesRequest = {
   user?: {
@@ -48,12 +49,9 @@ export class RolesGuard implements CanActivate {
     }
 
     // Check if user has any of the required roles
-    const isOrganizationAdmin =
-      user.organizationRole === OrganizationRole.OWNER ||
-      user.organizationRole === OrganizationRole.ADMIN;
     const hasRole = requiredRoles.some(
       (role) =>
-        user.role === role || (role === Role.ADMIN && isOrganizationAdmin),
+        user.role === role || (role === Role.ADMIN && isAdminUser(user)),
     );
 
     if (!hasRole) {

@@ -191,7 +191,9 @@ export class UserService {
         clinicId,
         delete_status: { $ne: true },
       })
-      .select('_id name email phoneNumber specialization role clinicId')
+      .select(
+        '_id name email phoneNumber specialization role clinicId consultationFee registrationNumber',
+      )
       .exec();
   }
 
@@ -216,7 +218,7 @@ export class UserService {
         ],
       })
       .select(
-        '_id name email phoneNumber specialization role clinicId organizationRole',
+        '_id name email phoneNumber specialization role clinicId organizationRole consultationFee registrationNumber',
       )
       .exec();
   }
@@ -253,6 +255,12 @@ export class UserService {
       }
       if (updateData.phoneNumber !== undefined) {
         updates.phoneNumber = updateData.phoneNumber;
+      }
+      if (updateData.consultationFee !== undefined) {
+        updates.consultationFee = updateData.consultationFee;
+      }
+      if (updateData.registrationNumber !== undefined) {
+        updates.registrationNumber = updateData.registrationNumber;
       }
 
       const updatedUser = await this.userModel

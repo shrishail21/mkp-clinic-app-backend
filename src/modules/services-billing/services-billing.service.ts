@@ -11,11 +11,16 @@ export class ServicesBillingService {
   constructor(
     @InjectModel('ServicesBilling') private servicesBillingModel: any,
   ) {}
-  create(createServicesBillingDto: CreateServicesBillingDto, clinicId: string) {
+  create(
+    createServicesBillingDto: CreateServicesBillingDto,
+    clinicId: string,
+    taxConfigured: boolean,
+  ) {
     try {
       const data = new this.servicesBillingModel({
         ...createServicesBillingDto,
         clinicId: new Types.ObjectId(clinicId),
+        taxConfigured: taxConfigured && createServicesBillingDto.gstRate != null,
       });
       return data.save();
     } catch (error) {
@@ -43,12 +48,25 @@ export class ServicesBillingService {
     id: string,
     updateServicesBillingDto: UpdateServicesBillingDto,
     clinicId: string,
+    taxConfigured: boolean,
   ) {
     const serviceId = new Types.ObjectId(id);
+    const safeUpdateDto: UpdateServicesBillingDto = {
+      ...updateServicesBillingDto,
+    };
+    delete (
+      safeUpdateDto as UpdateServicesBillingDto & { taxConfigured?: boolean }
+    ).taxConfigured;
     return this.servicesBillingModel
       .findOneAndUpdate(
         { _id: serviceId, clinicId: new Types.ObjectId(clinicId) },
-        { ...updateServicesBillingDto, clinicId: new Types.ObjectId(clinicId) },
+        {
+          ...safeUpdateDto,
+          clinicId: new Types.ObjectId(clinicId),
+          ...(taxConfigured && updateServicesBillingDto.gstRate != null
+            ? { taxConfigured: true }
+            : {}),
+        },
         { new: true },
       )
       .exec();

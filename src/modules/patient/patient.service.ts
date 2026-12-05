@@ -16,6 +16,7 @@ import { Organization } from 'src/schema/organization.schema';
 import { Patient, PatientDocument } from 'src/schema/patient.schema';
 import { OrganizationRole, Role } from 'src/schema/user.schema';
 import { toTitleCase } from 'src/shared/functions/commonFunctions';
+import { isAdminUser } from 'src/shared/functions/user-permissions';
 
 type PatientAccessUser = {
   clinicId: string;
@@ -285,12 +286,9 @@ export class PatientService {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('Invalid patient ID');
     }
-    if (
-      user.organizationRole !== OrganizationRole.OWNER &&
-      user.organizationRole !== OrganizationRole.ADMIN
-    ) {
+    if (!isAdminUser(user)) {
       throw new ForbiddenException(
-        'Only organization admins can archive patients',
+        'Only admins can archive patients',
       );
     }
 

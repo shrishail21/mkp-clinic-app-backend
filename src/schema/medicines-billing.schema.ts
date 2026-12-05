@@ -13,6 +13,19 @@ export class MedicinesBilling {
     actualPricePerTablet: number;
     @Prop({ required: true })
     sellingPricePerTablet: number;
+    // Tax data is stored per item (never hard-coded) and editable by an admin.
+    @Prop({ type: String, trim: true, default: null })
+    hsnCode?: string | null;
+    @Prop({ type: Number, min: 0, max: 100, default: undefined })
+    gstRate?: number | null;
+    @Prop({ type: Boolean, default: false })
+    taxConfigured: boolean;
+    @Prop({ type: String, trim: true, default: null })
+    batchNumber?: string | null;
+    @Prop({ type: Date, default: null })
+    expiryDate?: Date | null;
+    @Prop({ type: String, trim: true, default: 'tablet' })
+    unit?: string;
     @Prop({ type: Types.ObjectId, ref: 'Clinic', set: (value: string | Types.ObjectId) => {
     if (typeof value === 'string') {
       return new Types.ObjectId(value);

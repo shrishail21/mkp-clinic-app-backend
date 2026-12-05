@@ -146,6 +146,27 @@ describe('OrganizationService', () => {
     );
   });
 
+  it('allows a clinic admin to manage clinics without an organization role', async () => {
+    const clinic = {
+      _id: clinicId,
+      name: 'North Star Main',
+      phoneNumber: '555-0001',
+    };
+    const updateQuery = {
+      exec: jest.fn().mockResolvedValue({ ...clinic, address: 'New address' }),
+    };
+    clinicModel.findOne.mockResolvedValue(clinic);
+    clinicModel.findOneAndUpdate.mockReturnValue(updateQuery);
+
+    await service.updateClinic(
+      { ...user, organizationRole: undefined },
+      clinicId.toString(),
+      { address: 'New address' },
+    );
+
+    expect(clinicModel.findOneAndUpdate).toHaveBeenCalled();
+  });
+
   it('archives a clinic without deleting its records', async () => {
     const clinic = { _id: clinicId };
     const fallbackClinic = { _id: new Types.ObjectId() };

@@ -1,4 +1,11 @@
-import { IsString, IsNumber } from 'class-validator';
+import {
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class CreateServicesBillingDto {
     @IsString()
@@ -9,4 +16,15 @@ export class CreateServicesBillingDto {
     sellingPrice: number;
     @IsString()
     clinicId: string;
+    @IsOptional()
+    @IsString()
+    sacCode?: string;
+    @IsOptional()
+    @IsNumber()
+    @Min(0)
+    @Max(100)
+    gstRate?: number;
+    @IsOptional()
+    @IsIn(['consultation', 'procedure'])
+    category?: string;
 }

@@ -10,6 +10,9 @@ export class AllergyDetails {
 
   @Prop({ required: true, trim: true })
   description: string;
+
+  @Prop({ type: [String], default: [], trim: true })
+  synonyms?: string[];
 }
 
 export const AllergyDetailsSchema =

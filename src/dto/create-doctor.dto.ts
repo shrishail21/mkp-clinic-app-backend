@@ -1,4 +1,13 @@
-import { IsEmail, IsEnum, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { Role } from '../schema/user.schema';
 
 export class CreateDoctorDto {
@@ -30,4 +39,13 @@ export class CreateDoctorDto {
   @IsString()
   @IsOptional()
   adminId?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  consultationFee?: number;
+
+  @IsOptional()
+  @IsString()
+  registrationNumber?: string;
 }

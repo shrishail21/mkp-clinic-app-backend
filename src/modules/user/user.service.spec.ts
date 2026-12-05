@@ -44,7 +44,7 @@ describe('UserService', () => {
       delete_status: { $ne: true },
     });
     expect(query.select).toHaveBeenCalledWith(
-      '_id name email phoneNumber specialization role clinicId',
+      '_id name email phoneNumber specialization role clinicId consultationFee registrationNumber',
     );
   });
 

@@ -22,6 +22,7 @@ import { RolesGuard } from 'src/auth/guards/roles/roles.guard';
 import { Roles } from 'src/auth/decorators/Role.decorator';
 import { OrganizationRole, Role } from 'src/schema/user.schema';
 import { Throttle } from '@nestjs/throttler';
+import { isAdminUser } from 'src/shared/functions/user-permissions';
 
 type AuthenticatedRequest = {
   user: {
@@ -40,13 +41,9 @@ export class UserController {
 
   constructor(private readonly userService: UserService) {}
   private ensureSelfOrAdmin(id: string, request: AuthenticatedRequest): void {
-    const isOrganizationAdmin =
-      request.user.organizationRole === OrganizationRole.OWNER ||
-      request.user.organizationRole === OrganizationRole.ADMIN;
     if (
       String(request.user.id) !== id &&
-      request.user.role !== Role.ADMIN &&
-      !isOrganizationAdmin
+      !isAdminUser(request.user)
     ) {
       throw new ForbiddenException('You can only access your own user record');
     }

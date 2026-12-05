@@ -1,17 +1,49 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 
 @Injectable()
-export class InvoiceService {
+export class InvoiceService implements OnModuleInit {
   private readonly logger = new Logger(InvoiceService.name);
 
   constructor(
     @InjectModel('Invoice') private invoiceModel: any,
     @InjectModel('MedicinesBilling') private medicinesBillingModel: any,
   ) {}
+
+  async onModuleInit() {
+    let indexes: Array<{
+      name: string;
+      key?: Record<string, unknown>;
+      expireAfterSeconds?: number;
+    }>;
+    try {
+      indexes = await this.invoiceModel.collection.indexes();
+    } catch (error) {
+      if ((error as { code?: number }).code === 26) return;
+      throw error;
+    }
+    const expiringInvoiceIndexes = indexes.filter(
+      (index) =>
+        index.expireAfterSeconds !== undefined && index.key?.expiresAt !== undefined,
+    );
+    for (const index of expiringInvoiceIndexes) {
+      try {
+        await this.invoiceModel.collection.dropIndex(index.name);
+        this.logger.warn(`Removed invoice TTL index ${index.name}`);
+      } catch (error) {
+        if ((error as { code?: number }).code !== 27) throw error;
+      }
+    }
+  }
 
   async create(createInvoiceDto: CreateInvoiceDto, clinicId: string) {
     try {
@@ -217,6 +249,7 @@ export class InvoiceService {
             _id: invoiceId,
             clinicId: new Types.ObjectId(clinicId),
             delete_status: { $ne: true },
+            schemaVersion: { $ne: 2 }, // v2 bills are immutable: cancel instead
           },
           { ...updateInvoiceDto, clinicId: new Types.ObjectId(clinicId) },
           { new: true },
@@ -232,28 +265,11 @@ export class InvoiceService {
   }
 
   remove(id: string, clinicId: string) {
-    try {
-      const invoiceId = new Types.ObjectId(id);
-      const deletedAt = new Date();
-      const expiresAt = new Date(deletedAt.getTime() + 60_000);
-      return this.invoiceModel
-        .findOneAndUpdate(
-          {
-            _id: invoiceId,
-            clinicId: new Types.ObjectId(clinicId),
-            delete_status: { $ne: true },
-          },
-          { $set: { delete_status: true, deletedAt, expiresAt } },
-          { new: true },
-        )
-        .exec();
-    } catch (error) {
-      this.logger.error(
-        'Error removing Invoice',
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
-    }
+    void id;
+    void clinicId;
+    throw new BadRequestException(
+      'Bills cannot be deleted. Cancel the bill with a reason to preserve its audit trail.',
+    );
   }
 
   async getLatestInvoiceByPatient(patientId: string, clinicId: string) {

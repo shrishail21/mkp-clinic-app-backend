@@ -16,13 +16,26 @@ export class AllergyService {
 
   findAll(search?: string) {
     const trimmedSearch = search?.trim();
-    const filter = trimmedSearch
-      ? { name: { $regex: this.escapeRegExp(trimmedSearch), $options: 'i' } }
-      : {};
-    return this.allergyModel.find(filter).sort({ name: 1 }).exec();
+    if (!trimmedSearch) {
+      return this.allergyModel.find({}).sort({ name: 1 }).exec();
+    }
+
+    const escapedSearch = this.escapeRegExp(trimmedSearch);
+    const searchRegex = { $regex: escapedSearch, $options: 'i' };
+
+    return this.allergyModel
+      .find({
+        $or: [
+          { name: searchRegex },
+          { synonyms: searchRegex },
+        ],
+      })
+      .sort({ name: 1 })
+      .exec();
   }
 
   private escapeRegExp(value: string) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 }
+

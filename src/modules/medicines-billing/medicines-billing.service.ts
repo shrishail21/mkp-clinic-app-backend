@@ -15,11 +15,13 @@ export class MedicinesBillingService {
   create(
     createMedicinesBillingDto: CreateMedicinesBillingDto,
     clinicId: string,
+    taxConfigured: boolean,
   ) {
     try {
       const data = new this.medicinesBillingModel({
         ...createMedicinesBillingDto,
         clinicId: new Types.ObjectId(clinicId),
+        taxConfigured: taxConfigured && createMedicinesBillingDto.gstRate != null,
       });
       return data.save();
     } catch (error) {
@@ -62,15 +64,25 @@ export class MedicinesBillingService {
     id: string,
     updateMedicinesBillingDto: UpdateMedicinesBillingDto,
     clinicId: string,
+    taxConfigured: boolean,
   ) {
     try {
       const medicineId = new Types.ObjectId(id);
+      const safeUpdateDto: UpdateMedicinesBillingDto = {
+        ...updateMedicinesBillingDto,
+      };
+      delete (
+        safeUpdateDto as UpdateMedicinesBillingDto & { taxConfigured?: boolean }
+      ).taxConfigured;
       return this.medicinesBillingModel
         .findOneAndUpdate(
           { _id: medicineId, clinicId: new Types.ObjectId(clinicId) },
           {
-            ...updateMedicinesBillingDto,
+            ...safeUpdateDto,
             clinicId: new Types.ObjectId(clinicId),
+            ...(taxConfigured && updateMedicinesBillingDto.gstRate != null
+              ? { taxConfigured: true }
+              : {}),
           },
           { new: true },
         )

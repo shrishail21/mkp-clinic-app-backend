@@ -11,6 +11,14 @@ export class ServicesBilling {
     actualPrice: number;
     @Prop({ required: true, trim: true })
     sellingPrice: number;
+    @Prop({ type: String, trim: true, default: null })
+    sacCode?: string | null;
+    @Prop({ type: Number, min: 0, max: 100, default: undefined })
+    gstRate?: number | null;
+    @Prop({ type: Boolean, default: false })
+    taxConfigured: boolean;
+    @Prop({ type: String, enum: ['consultation', 'procedure'], default: 'procedure' })
+    category?: string;
     @Prop({ type: Types.ObjectId, ref: 'Clinic' ,set: (value: string | Types.ObjectId) => {
     if (typeof value === 'string') {
       return new Types.ObjectId(value);

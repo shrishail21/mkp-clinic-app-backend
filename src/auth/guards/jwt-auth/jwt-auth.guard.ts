@@ -9,6 +9,7 @@ import { Model, Types } from 'mongoose';
 import { Clinic } from 'src/schema/clinic.schema';
 import { Patient } from 'src/schema/patient.schema';
 import { OrganizationRole, Role } from 'src/schema/user.schema';
+import { isAdminUser } from 'src/shared/functions/user-permissions';
 
 type ScopedRequest = {
   user?: {
@@ -53,11 +54,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       throw new ForbiddenException('Clinic context is not available');
     }
 
-    const isOrganizationAdmin =
-      user.organizationRole === OrganizationRole.OWNER ||
-      user.organizationRole === OrganizationRole.ADMIN;
-
-    if (!isOrganizationAdmin && clinicId !== String(user.clinicId)) {
+    if (!isAdminUser(user) && clinicId !== String(user.clinicId)) {
       throw new ForbiddenException('You do not have access to this clinic');
     }
 

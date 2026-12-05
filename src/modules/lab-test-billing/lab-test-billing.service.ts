@@ -12,11 +12,16 @@ export class LabTestBillingService {
     @InjectModel('LabTestBilling') private labTestBillingModel: any,
   ) {}
 
-  create(createLabTestBillingDto: CreateLabTestBillingDto, clinicId: string) {
+  create(
+    createLabTestBillingDto: CreateLabTestBillingDto,
+    clinicId: string,
+    taxConfigured: boolean,
+  ) {
     try {
       const data = new this.labTestBillingModel({
         ...createLabTestBillingDto,
         clinicId: new Types.ObjectId(clinicId),
+        taxConfigured: taxConfigured && createLabTestBillingDto.gstRate != null,
       });
       return data.save();
     } catch (error) {
@@ -59,15 +64,25 @@ export class LabTestBillingService {
     id: string,
     updateLabTestBillingDto: UpdateLabTestBillingDto,
     clinicId: string,
+    taxConfigured: boolean,
   ) {
     try {
       const Id = new Types.ObjectId(id);
+      const safeUpdateDto: UpdateLabTestBillingDto = {
+        ...updateLabTestBillingDto,
+      };
+      delete (
+        safeUpdateDto as UpdateLabTestBillingDto & { taxConfigured?: boolean }
+      ).taxConfigured;
       return this.labTestBillingModel
         .findOneAndUpdate(
           { _id: Id, clinicId: new Types.ObjectId(clinicId) },
           {
-            ...updateLabTestBillingDto,
+            ...safeUpdateDto,
             clinicId: new Types.ObjectId(clinicId),
+            ...(taxConfigured && updateLabTestBillingDto.gstRate != null
+              ? { taxConfigured: true }
+              : {}),
           },
           { new: true },
         )

@@ -79,7 +79,7 @@ export class InvoiceAnalyticsService {
           $match: {
             clinicId: cId,
             createdAt: { $gte: startDate, $lte: endDate },
-            status: { $ne: 'draft' }, // Exclude draft invoices
+            status: { $nin: ['draft', 'cancelled'] }, // Exclude draft invoices
           },
         },
         {
@@ -135,7 +135,7 @@ export class InvoiceAnalyticsService {
           $match: {
             clinicId: cId,
             createdAt: { $gte: startDate, $lte: endDate },
-            status: { $ne: 'draft' },
+            status: { $nin: ['draft', 'cancelled'] },
           },
         },
         {
@@ -211,7 +211,7 @@ export class InvoiceAnalyticsService {
           $match: {
             clinicId: cId,
             createdAt: { $gte: startDate, $lte: endDate },
-            status: { $ne: 'draft' },
+            status: { $nin: ['draft', 'cancelled'] },
           },
         },
         {

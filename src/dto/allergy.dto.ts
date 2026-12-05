@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, Matches } from 'class-validator';
+import { IsNotEmpty, IsString, Matches, IsArray, IsOptional } from 'class-validator';
 
 export class AllergyDto {
   @IsString()
@@ -15,4 +15,8 @@ export class AllergyDto {
   @IsNotEmpty()
   @Matches(/\S/)
   description: string;
+
+  @IsArray()
+  @IsOptional()
+  synonyms?: string[];
 }

@@ -79,6 +79,12 @@ export class User {
   @Prop({ required: false })
   specialization?: string;
 
+  @Prop({ type: Number, min: 0, default: null })
+  consultationFee?: number | null;
+
+  @Prop({ type: String, trim: true, default: null })
+  registrationNumber?: string | null;
+
   @Prop({ required: false })
   phoneNumber?: string;
 

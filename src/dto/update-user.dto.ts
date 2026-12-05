@@ -1,4 +1,12 @@
-import { IsEmail, IsEnum, IsMongoId, IsOptional, IsString } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsMongoId,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 import { Role } from '../schema/user.schema';
 
 export class UpdateUserDto {
@@ -33,4 +41,13 @@ export class UpdateUserDto {
   @IsOptional()
   @IsString()
   phoneNumber?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  consultationFee?: number;
+
+  @IsOptional()
+  @IsString()
+  registrationNumber?: string;
 }

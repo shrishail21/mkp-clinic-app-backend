@@ -1,5 +1,5 @@
 import { InvoiceService } from './invoice.service';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 describe('InvoiceService', () => {
   let service: InvoiceService;
@@ -12,6 +12,14 @@ describe('InvoiceService', () => {
       find: jest.fn(),
       findOne: jest.fn(),
       findOneAndUpdate: jest.fn(),
+      collection: {
+        indexes: jest.fn().mockResolvedValue([
+          { name: '_id_', key: { _id: 1 } },
+          { name: 'expiresAt_1', key: { expiresAt: 1 }, expireAfterSeconds: 0 },
+          { name: 'createdAt_1', key: { createdAt: 1 } },
+        ]),
+        dropIndex: jest.fn().mockResolvedValue(undefined),
+      },
     };
 
     service = new InvoiceService(invoiceModel, {} as any);
@@ -58,27 +66,17 @@ describe('InvoiceService', () => {
     expect(findOneQuery.sort).toHaveBeenCalledWith({ createdAt: -1 });
   });
 
-  it('soft deletes an invoice with a one-minute TTL', async () => {
-    const query = {
-      exec: jest
-        .fn()
-        .mockResolvedValue({ _id: 'invoice-id', delete_status: true }),
-    };
-    invoiceModel.findOneAndUpdate.mockReturnValue(query);
+  it('refuses to delete an invoice so it can be cancelled with an audit reason', async () => {
+    expect(() =>
+      service.remove('507f191e810c19729de860ea', clinicId),
+    ).toThrow(BadRequestException);
+    expect(invoiceModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
 
-    await service.remove('507f191e810c19729de860ea', clinicId);
+  it('removes only the legacy invoice TTL index', async () => {
+    await service.onModuleInit();
 
-    const [filter, update, options] =
-      invoiceModel.findOneAndUpdate.mock.calls[0];
-    expect(filter).toEqual({
-      _id: expect.any(Object),
-      clinicId: expect.any(Object),
-      delete_status: { $ne: true },
-    });
-    expect(update.$set.delete_status).toBe(true);
-    expect(
-      update.$set.expiresAt.getTime() - update.$set.deletedAt.getTime(),
-    ).toBe(60_000);
-    expect(options).toEqual({ new: true });
+    expect(invoiceModel.collection.dropIndex).toHaveBeenCalledTimes(1);
+    expect(invoiceModel.collection.dropIndex).toHaveBeenCalledWith('expiresAt_1');
   });
 });

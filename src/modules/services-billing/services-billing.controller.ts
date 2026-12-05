@@ -19,8 +19,13 @@ import { RolesGuard } from 'src/auth/guards/roles/roles.guard';
 import { Roles } from 'src/auth/decorators/Role.decorator';
 import { Role } from 'src/schema/user.schema';
 import { Throttle } from '@nestjs/throttler';
+import {
+  assertAdminForTaxFields,
+  BillingUser,
+  isAdminUser,
+} from 'src/shared/functions/billing-permissions';
 
-type AuthenticatedRequest = { user: { clinicId: string } };
+type AuthenticatedRequest = { user: BillingUser & { clinicId: string } };
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('services-billing')
@@ -38,9 +43,11 @@ export class ServicesBillingController {
     @Req() request: AuthenticatedRequest,
   ): unknown {
     this.logger.log('Received service billing creation request');
+    assertAdminForTaxFields(request.user, createServicesBillingDto, ['sacCode', 'gstRate', 'category']);
     const result: unknown = this.servicesBillingService.create(
       createServicesBillingDto,
       request.user.clinicId,
+      isAdminUser(request.user),
     );
     return result;
   }
@@ -78,10 +85,12 @@ export class ServicesBillingController {
     @Body() updateServicesBillingDto: UpdateServicesBillingDto,
     @Req() request: AuthenticatedRequest,
   ): unknown {
+    assertAdminForTaxFields(request.user, updateServicesBillingDto, ['sacCode', 'gstRate', 'category']);
     const result: unknown = this.servicesBillingService.update(
       id,
       updateServicesBillingDto,
       request.user.clinicId,
+      isAdminUser(request.user),
     );
     return result;
   }

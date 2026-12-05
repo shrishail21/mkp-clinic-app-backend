@@ -18,6 +18,7 @@ import { OrganizationCodeSequence } from 'src/schema/organization-code-sequence.
 import { Patient } from 'src/schema/patient.schema';
 import { Prescription } from 'src/schema/prescriptions.schema';
 import { OrganizationRole, Role, User } from 'src/schema/user.schema';
+import { isAdminUser } from 'src/shared/functions/user-permissions';
 
 type OrganizationUser = {
   id: string;
@@ -173,10 +174,7 @@ export class OrganizationService implements OnModuleInit {
       organizationId: organization._id,
       delete_status: { $ne: true },
     };
-    if (
-      user.organizationRole !== OrganizationRole.OWNER &&
-      user.organizationRole !== OrganizationRole.ADMIN
-    ) {
+    if (!isAdminUser(user)) {
       clinicQuery._id = new Types.ObjectId(user.clinicId);
     }
 
@@ -230,13 +228,9 @@ export class OrganizationService implements OnModuleInit {
   }
 
   private assertOrganizationAdmin(user: OrganizationUser): void {
-    if (
-      !user.organizationId ||
-      (user.organizationRole !== OrganizationRole.OWNER &&
-        user.organizationRole !== OrganizationRole.ADMIN)
-    ) {
+    if (!user.organizationId || !isAdminUser(user)) {
       throw new ForbiddenException(
-        'Only organization admins can manage clinics',
+        'Only admins can manage clinics',
       );
     }
   }
