@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { InvoiceService } from './invoice.service';
-import { InvoiceController } from './invoice.controller';
 import { BillsService } from './bills.service';
 import { BillsController } from './bills.controller';
 import { InvoiceSchema } from 'src/schema/invoice.schema';
@@ -30,8 +28,8 @@ import { PatientSchema } from 'src/schema/patient.schema';
       { name: 'Patient', schema: PatientSchema },
     ]),
   ],
-  controllers: [InvoiceController, InvoiceAnalyticsController, BillsController],
-  providers: [InvoiceService, InvoiceAnalyticsService, BillsService],
-  exports: [InvoiceService, InvoiceAnalyticsService, BillsService],
+  controllers: [InvoiceAnalyticsController, BillsController],
+  providers: [InvoiceAnalyticsService, BillsService],
+  exports: [InvoiceAnalyticsService, BillsService],
 })
 export class InvoiceModule {}

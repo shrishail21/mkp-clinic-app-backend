@@ -12,12 +12,14 @@ import { ConfigModule } from '@nestjs/config';
 import { JwtStrategy } from './strategy/jwt.strategy';
 import refreshJwtConfig from './config/refresh-jwt-config';
 import { RefreshJwtStrategy } from './strategy/refresh.strategy';
+import { RefreshTokenSchema } from 'src/schema/refresh-token.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: 'User', schema: UserSchema },
       { name: 'Clinic', schema: ClinicSchema },
+      { name: 'RefreshToken', schema: RefreshTokenSchema },
     ]),
     JwtModule.registerAsync(jwtConfig.asProvider()),
     JwtModule.registerAsync(refreshJwtConfig.asProvider()),

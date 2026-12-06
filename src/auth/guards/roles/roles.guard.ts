@@ -38,7 +38,6 @@ export class RolesGuard implements CanActivate {
     const user = request.user;
 
     this.logger.log(`Required roles: ${JSON.stringify(requiredRoles)}`);
-    this.logger.log(`User object: ${JSON.stringify(user)}`);
 
     // If user is not authenticated, throw 403
     if (!user || !user.role) {
@@ -55,9 +54,7 @@ export class RolesGuard implements CanActivate {
     );
 
     if (!hasRole) {
-      this.logger.warn(
-        `Access denied: User role "${user.role}" not in required roles ${JSON.stringify(requiredRoles)}`,
-      );
+      this.logger.warn('Access denied: User does not have a required role');
       throw new ForbiddenException(
         'You are not a valid user to access this resource',
       );

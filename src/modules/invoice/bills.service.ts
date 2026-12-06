@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { randomUUID } from 'crypto';
@@ -55,7 +56,7 @@ const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 @Injectable()
-export class BillsService {
+export class BillsService implements OnModuleInit {
   private readonly logger = new Logger(BillsService.name);
 
   constructor(
@@ -69,6 +70,34 @@ export class BillsService {
     @InjectModel('User') private readonly userModel: any,
     @InjectModel('Prescription') private readonly prescriptionModel: any,
   ) {}
+
+  async onModuleInit() {
+    let indexes: Array<{
+      name: string;
+      key?: Record<string, unknown>;
+      expireAfterSeconds?: number;
+    }>;
+    try {
+      indexes = await this.invoiceModel.collection.indexes();
+    } catch (error) {
+      if ((error as { code?: number }).code === 26) return;
+      throw error;
+    }
+
+    const expiringInvoiceIndexes = indexes.filter(
+      (index) =>
+        index.expireAfterSeconds !== undefined &&
+        index.key?.expiresAt !== undefined,
+    );
+    for (const index of expiringInvoiceIndexes) {
+      try {
+        await this.invoiceModel.collection.dropIndex(index.name);
+        this.logger.warn(`Removed invoice TTL index ${index.name}`);
+      } catch (error) {
+        if ((error as { code?: number }).code !== 27) throw error;
+      }
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Draft helper: consultation fee and prescribed medicines for the New Bill screen

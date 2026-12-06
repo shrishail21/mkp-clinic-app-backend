@@ -101,8 +101,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       /^\/patient\/([^/]+)\/?$/.exec(request.path)?.[1] ??
       /^\/prescriptions\/(?:add|patient)\/([^/]+)\/?$/.exec(
         request.path,
-      )?.[1] ??
-      /^\/invoices\/patient\/([^/]+)(?:\/latest)?\/?$/.exec(request.path)?.[1];
+      )?.[1];
     const patientIdFromPath =
       typeof patientIdCandidate === 'string' &&
       Types.ObjectId.isValid(patientIdCandidate)

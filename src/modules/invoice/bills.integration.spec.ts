@@ -10,7 +10,6 @@ import { PrescriptionSchema } from 'src/schema/prescriptions.schema';
 import { ServicesBillingSchema } from 'src/schema/servicesBilling.schem';
 import { UserSchema } from 'src/schema/user.schema';
 import { BillActor, BillsService } from './bills.service';
-import { InvoiceService } from './invoice.service';
 
 // Runs only against a throwaway MongoDB: BILLING_TEST_MONGO_URI=mongodb://127.0.0.1:27099/bills_test
 const uri = process.env.BILLING_TEST_MONGO_URI;
@@ -316,15 +315,6 @@ suite('BillsService (real MongoDB)', () => {
       await expect(service.refund(String(bill._id), { amount: 150, mode: 'cash', reason: 'Patient left' }, admin)).rejects.toThrow(/more than/);
       const done = await service.refund(String(bill._id), { amount: 100, mode: 'cash', reason: 'Patient left' }, admin);
       expect(done.refundedTotal).toBe(300);
-    });
-
-    it('legacy edit and delete cannot touch a v2 bill', async () => {
-      const bill = await newBill([consultation]);
-      const legacy = new InvoiceService(models.Invoice, models.MedicinesBilling);
-      expect(() => legacy.remove(String(bill._id), String(clinicA))).toThrow(BadRequestException);
-      expect(await legacy.update(String(bill._id), { totalAmount: 1 } as any, String(clinicA))).toBeNull();
-      const stored = await models.Invoice.findById(bill._id);
-      expect(stored).toMatchObject({ totalAmount: 500, delete_status: false });
     });
 
     it('keeps legacy bills and allows audited collection and cancellation', async () => {
