@@ -10,6 +10,8 @@ import { Clinic } from '../../schema/clinic.schema';
 import { CreateAppointmentDto } from '../../dto/create-appointment.dto';
 import { UpdateAppointmentDto } from '../../dto/update-appointment.dto';
 import { OrganizationRole, User, Role } from '../../schema/user.schema';
+import { Patient } from '../../schema/patient.schema';
+import { WhatsappService } from '../../shared/services/whatsapp.service';
 
 // ---------------------------------------------------------------------------
 // Helper: convert "HH:mm" string → total minutes since midnight (0–1439)
@@ -68,7 +70,36 @@ export class AppointmentService {
     private userModel: Model<User>,
     @InjectModel(Clinic.name)
     private clinicModel: Model<Clinic>,
+    @InjectModel(Patient.name)
+    private patientModel: Model<Patient>,
+    private whatsappService: WhatsappService,
   ) {}
+
+  // Fire-and-forget: a messaging problem must never fail or delay the booking.
+  private async notifyPatient(appointment: Appointment) {
+    try {
+      const [patient, doctor, clinic] = await Promise.all([
+        this.patientModel
+          .findById(appointment.patientId)
+          .select('name phoneNumber')
+          .lean(),
+        this.userModel.findById(appointment.doctorId).select('name').lean(),
+        this.clinicModel.findById(appointment.clinicId).select('name').lean(),
+      ]);
+      if (!patient) return;
+
+      await this.whatsappService.sendAppointmentConfirmation({
+        phone: patient.phoneNumber,
+        patientName: patient.name,
+        doctorName: doctor?.name ?? '',
+        clinicName: clinic?.name ?? '',
+        date: appointment.date,
+        timeFrom: appointment.timeFrom,
+      });
+    } catch (error: unknown) {
+      this.logError('Failed to send WhatsApp confirmation', error);
+    }
+  }
 
   private async validateDoctorForClinic(doctorId: string, clinicId: string) {
     if (
@@ -190,6 +221,7 @@ export class AppointmentService {
       const created = new this.appointmentModel(payload);
       const result = await created.save();
       this.logger.log(`Appointment created — ID: ${String(result._id)}`);
+      void this.notifyPatient(result);
       return result;
     } catch (error: unknown) {
       this.logError('Failed to create appointment', error);

@@ -9,6 +9,7 @@ import { AppointmentService } from './appointment.service';
 import { AppointmentController } from './appointment.controller';
 import { Clinic, ClinicSchema } from '../../schema/clinic.schema';
 import { Patient, PatientSchema } from '../../schema/patient.schema';
+import { WhatsappService } from '../../shared/services/whatsapp.service';
 
 @Module({
   imports: [
@@ -20,7 +21,7 @@ import { Patient, PatientSchema } from '../../schema/patient.schema';
     ]),
   ],
   controllers: [AppointmentController],
-  providers: [AppointmentService],
+  providers: [AppointmentService, WhatsappService],
   exports: [AppointmentService],
 })
 export class AppointmentModule {}
